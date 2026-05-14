@@ -1,0 +1,11 @@
+# Block direct PHP execution in uploads directory
+<FilesMatch "\.php$">
+    Order allow,deny
+    Deny from all
+</FilesMatch>
+
+# Allow only image, video, and audio files
+<FilesMatch "\.(jpg|jpeg|png|gif|webp|mp4|mp3|wav|svg)$">
+    Order allow,deny
+    Allow from all
+</FilesMatch>
