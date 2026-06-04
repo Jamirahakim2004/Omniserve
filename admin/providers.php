@@ -117,7 +117,7 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
           </div>
         </td>
-        <td style="font-size:.85rem;"><?= categoryIcon($p['category']) ?> <?= categoryLabel($p['category']) ?></td>
+        <td style="font-size:.85rem;"><?= categoryIcon($p['category'], $p['subcategory'] ?? null) ?> <?= categoryLabel($p['category'], $p['subcategory'] ?? null) ?></td>
         <td style="font-size:.85rem;"><?= clean($p['city'] ?? '—') ?></td>
         <td style="font-size:.85rem;"><?= renderStars((float)$p['rating']) ?> <?= number_format((float)$p['rating'],1) ?> (<?= $p['total_reviews'] ?>)</td>
         <td style="font-size:.88rem;"><?= $p['total_bookings'] ?></td>

@@ -2,6 +2,13 @@
 require_once __DIR__ . '/../includes/functions.php';
 requireRole('provider');
 
+// Ensure subcategory column exists
+try {
+    db()->update("ALTER TABLE provider_profiles ADD COLUMN subcategory ENUM('dancers','artists','comedians') NULL AFTER category");
+} catch (Exception $e) {
+    // Column might already exist, ignore error
+}
+
 $user    = currentUser();
 $userId  = (int)$user['id'];
 $profile = getProviderProfile($userId);
@@ -9,7 +16,8 @@ $errors  = [];
 
 // Create profile record if missing
 if (!$profile) {
-    db()->insert('INSERT INTO provider_profiles (user_id, category) VALUES (?, ?)', [$userId, 'mc']);
+    $isApproved = setting('require_approval', '1') === '1' ? 0 : 1;
+    db()->insert('INSERT INTO provider_profiles (user_id, category, is_approved) VALUES (?, ?, ?)', [$userId, 'mc', $isApproved]);
     $profile = getProviderProfile($userId);
 }
 $pid = (int)$profile['id'];
@@ -21,6 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'profile') {
         $data = [
             'category'         => post('category'),
+            'subcategory'      => post('category') === 'performance_group' && array_key_exists(post('subcategory'), PERFORMANCE_GROUP_SUBCATEGORIES) ? post('subcategory') : null,
             'tagline'          => trim(post('tagline')),
             'bio'              => trim(post('bio')),
             'specializations'  => trim(post('specializations')),
@@ -29,23 +38,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'region'           => trim(post('region')),
             'base_rate'        => (float)post('base_rate') ?: null,
             'rate_type'        => post('rate_type', 'per_event'),
-            'equipment_list'   => trim(post('equipment_list')),
-            'certifications'   => trim(post('certifications')),
         ];
 
         if (!array_key_exists($data['category'], PROVIDER_CATEGORIES)) $errors[] = 'Invalid category.';
 
         // Avatar
-        if (!empty($_FILES['avatar']['name'])) {
+        if (!empty($_FILES['avatar']['name']) && $_FILES['avatar']['error'] === UPLOAD_ERR_OK) {
             $av = uploadFile($_FILES['avatar'], 'avatars', ALLOWED_IMAGE_TYPES);
-            if ($av) db()->update('UPDATE users SET avatar = ? WHERE id = ?', [$av, $userId]);
-            else $errors[] = 'Invalid avatar file.';
-        }
-        // Cover
-        if (!empty($_FILES['cover_image']['name'])) {
-            $cv = uploadFile($_FILES['cover_image'], 'covers', ALLOWED_IMAGE_TYPES);
-            if ($cv) $data['cover_image'] = $cv;
-            else $errors[] = 'Invalid cover image.';
+            if ($av) {
+                // Delete old avatar if exists
+                $oldAvatar = $user['avatar'];
+                if ($oldAvatar && file_exists(UPLOAD_PATH . 'avatars/' . $oldAvatar)) {
+                    @unlink(UPLOAD_PATH . 'avatars/' . $oldAvatar);
+                }
+                db()->update('UPDATE users SET avatar = ? WHERE id = ?', [$av, $userId]);
+            } else {
+                $errors[] = 'Invalid avatar file. Please upload a valid image (JPG, PNG, WebP, GIF).';
+            }
         }
 
         // Update user name/phone
@@ -83,6 +92,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         db()->update('UPDATE provider_packages SET is_active = 0 WHERE id = ? AND provider_id = ?', [$pkgId, $pid]);
         flash('success', 'Package removed.');
         redirect(APP_URL . '/provider/profile-setup.php#packages');
+    }
+
+    if ($action === 'update_package') {
+        $pkgId = (int)post('pkg_id');
+        $name  = trim(post('pkg_name'));
+        $price = (float)post('pkg_price');
+        $desc  = trim(post('pkg_description'));
+        $dur   = (int)post('pkg_duration') ?: null;
+        $inc   = trim(post('pkg_inclusions'));
+        if (!$name || $price <= 0) $errors[] = 'Package name and price are required.';
+        if (empty($errors)) {
+            db()->update(
+                'UPDATE provider_packages SET name = ?, description = ?, price = ?, duration_hours = ?, inclusions = ? WHERE id = ? AND provider_id = ?',
+                [$name, $desc, $price, $dur, $inc, $pkgId, $pid]
+            );
+            flash('success', 'Package updated.');
+            redirect(APP_URL . '/provider/profile-setup.php#packages');
+        }
     }
 
     if ($action === 'upload_media') {
@@ -125,6 +152,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $profile  = getProviderProfile($userId);
 $packages = db()->fetchAll('SELECT * FROM provider_packages WHERE provider_id = ? AND is_active = 1 ORDER BY price', [$pid]);
 $media    = db()->fetchAll('SELECT * FROM provider_media WHERE provider_id = ? ORDER BY sort_order, created_at DESC', [$pid]);
+$completionFields = [
+    'Bio'           => !empty($profile['bio']),
+    'Tagline'       => !empty($profile['tagline']),
+    'City'          => !empty($profile['city']),
+    'Base Rate'     => !empty($profile['base_rate']),
+    'Profile Photo' => !empty($user['avatar']),
+];
+$completionDone = count(array_filter($completionFields));
+$completionTotal = count($completionFields);
+$completionPct = round($completionDone / $completionTotal * 100);
 
 $isDashboard = true;
 $pageTitle   = 'Edit Profile';
@@ -143,6 +180,24 @@ require_once __DIR__ . '/../includes/header.php';
 <?php if (!empty($errors)): ?>
 <div class="alert alert-danger"><ul style="margin:0;padding-left:18px;"><?php foreach ($errors as $e): ?><li><?= clean($e) ?></li><?php endforeach; ?></ul></div>
 <?php endif; ?>
+
+<div class="card mb-24">
+  <div class="card-header"><h4>Profile Completion</h4></div>
+  <div class="card-body">
+    <div style="margin-bottom:10px;font-size:.88rem;font-weight:600;"><?= $completionPct ?>% complete</div>
+    <div style="height:8px;background:var(--border);border-radius:4px;overflow:hidden;margin-bottom:14px;">
+      <div style="height:100%;background:var(--primary);border-radius:4px;width:<?= $completionPct ?>%;transition:width .4s;"></div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 16px;">
+      <?php foreach ($completionFields as $label => $done): ?>
+      <div style="display:flex;align-items:center;gap:8px;font-size:.83rem;">
+        <i class="fa fa-<?= $done ? 'check-circle' : 'circle' ?>" style="color:<?= $done ? 'var(--success)' : 'var(--border-dark)' ?>;"></i>
+        <?= $label ?>
+      </div>
+      <?php endforeach; ?>
+    </div>
+  </div>
+</div>
 
 <div class="tabs-container">
   <div class="tabs">
@@ -171,26 +226,14 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
           </div>
 
-          <div class="form-row">
-            <div class="form-group">
-              <label class="form-label">Profile Photo</label>
-              <div class="upload-area" data-input-id="avatarInput" style="padding:16px;">
-                <?php if ($user['avatar']): ?>
-                <img src="<?= avatarUrl($user['avatar'], $user['name']) ?>" style="width:60px;height:60px;border-radius:50%;margin:0 auto 8px;object-fit:cover;">
-                <?php endif; ?>
-                <p style="font-size:.82rem;">Click to change photo</p>
-                <input type="file" id="avatarInput" name="avatar" accept="image/*" style="display:none;">
-              </div>
-            </div>
-            <div class="form-group">
-              <label class="form-label">Cover Image</label>
-              <div class="upload-area" data-input-id="coverInput" style="padding:16px;">
-                <?php if ($profile['cover_image']): ?>
-                <img src="<?= coverUrl($profile['cover_image']) ?>" style="width:100%;height:60px;object-fit:cover;border-radius:4px;margin-bottom:8px;">
-                <?php endif; ?>
-                <p style="font-size:.82rem;">Click to change cover (1200×400px ideal)</p>
-                <input type="file" id="coverInput" name="cover_image" accept="image/*" style="display:none;">
-              </div>
+          <div class="form-group">
+            <label class="form-label">Profile Photo</label>
+            <div class="upload-area" data-input-id="avatarInput" style="padding:16px;">
+              <?php if ($user['avatar']): ?>
+              <img src="<?= avatarUrl($user['avatar'], $user['name']) ?>" style="width:60px;height:60px;border-radius:50%;margin:0 auto 8px;object-fit:cover;">
+              <?php endif; ?>
+              <p style="font-size:.82rem;">Click to change photo</p>
+              <input type="file" id="avatarInput" name="avatar" accept="image/*" style="display:none;">
             </div>
           </div>
 
@@ -200,9 +243,18 @@ require_once __DIR__ . '/../includes/header.php';
           <div class="form-row">
             <div class="form-group">
               <label class="form-label">Entertainment Category <span class="req">*</span></label>
-              <select name="category" class="form-control">
+              <select name="category" id="categorySelect" class="form-control">
                 <?php foreach (PROVIDER_CATEGORIES as $key => $cat): ?>
                 <option value="<?= $key ?>" <?= $profile['category'] === $key ? 'selected' : '' ?>><?= $cat['icon'] ?> <?= $cat['label'] ?></option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+            <div class="form-group" id="performanceSubcategoryGroup" style="<?= $profile['category'] === 'performance_group' ? '' : 'display:none;' ?>">
+              <label class="form-label">Performance Group Type</label>
+              <select name="subcategory" class="form-control">
+                <option value="">Select type</option>
+                <?php foreach (PERFORMANCE_GROUP_SUBCATEGORIES as $key => $subcat): ?>
+                <option value="<?= $key ?>" <?= ($profile['subcategory'] ?? '') === $key ? 'selected' : '' ?>><?= $subcat['icon'] ?> <?= $subcat['label'] ?></option>
                 <?php endforeach; ?>
               </select>
             </div>
@@ -214,7 +266,7 @@ require_once __DIR__ . '/../includes/header.php';
 
           <div class="form-group">
             <label class="form-label">Professional Tagline</label>
-            <input type="text" name="tagline" class="form-control" placeholder="e.g., 'Nairobi's Most Electrifying DJ'" value="<?= clean($profile['tagline'] ?? '') ?>" maxlength="200">
+            <input type="text" name="tagline" class="form-control" placeholder="e.g., 'Dar es Salaam's Most Electrifying DJ'" value="<?= clean($profile['tagline'] ?? '') ?>" maxlength="200">
             <div class="form-hint">A short, catchy phrase that describes you (max 200 chars)</div>
           </div>
 
@@ -232,11 +284,11 @@ require_once __DIR__ . '/../includes/header.php';
           <div class="form-row">
             <div class="form-group">
               <label class="form-label">City</label>
-              <input type="text" name="city" class="form-control" value="<?= clean($profile['city'] ?? '') ?>" placeholder="Nairobi">
+              <input type="text" name="city" class="form-control" value="<?= clean($profile['city'] ?? '') ?>" placeholder="Dar es Salaam">
             </div>
             <div class="form-group">
               <label class="form-label">Region / County</label>
-              <input type="text" name="region" class="form-control" value="<?= clean($profile['region'] ?? '') ?>" placeholder="Nairobi County">
+              <input type="text" name="region" class="form-control" value="<?= clean($profile['region'] ?? '') ?>" placeholder="Dar es Salaam Region">
             </div>
           </div>
 
@@ -244,7 +296,7 @@ require_once __DIR__ . '/../includes/header.php';
           <h4 style="margin-bottom:20px;">Pricing</h4>
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label">Base Rate (KSh)</label>
+              <label class="form-label">Base Rate (TZS)</label>
               <div class="input-group">
                 <i class="fa fa-dollar-sign input-group-icon"></i>
                 <input type="number" name="base_rate" class="form-control" value="<?= $profile['base_rate'] ?? '' ?>" min="0" step="500" placeholder="50000">
@@ -258,19 +310,6 @@ require_once __DIR__ . '/../includes/header.php';
                 <option value="hourly"    <?= ($profile['rate_type'] ?? '') === 'hourly'    ? 'selected' : '' ?>>Hourly</option>
               </select>
             </div>
-          </div>
-
-          <div class="divider"></div>
-          <h4 style="margin-bottom:20px;">Additional Details</h4>
-
-          <div class="form-group">
-            <label class="form-label">Equipment & Technical Capabilities</label>
-            <textarea name="equipment_list" class="form-control" rows="4" placeholder="List your sound system, lighting, instruments, etc."><?= clean($profile['equipment_list'] ?? '') ?></textarea>
-          </div>
-
-          <div class="form-group">
-            <label class="form-label">Certifications & Awards</label>
-            <textarea name="certifications" class="form-control" rows="3" placeholder="Any professional certifications, awards, or notable achievements…"><?= clean($profile['certifications'] ?? '') ?></textarea>
           </div>
 
           <button type="submit" class="btn btn-primary btn-lg">Save Profile</button>
@@ -291,21 +330,43 @@ require_once __DIR__ . '/../includes/header.php';
         <div style="display:flex;flex-direction:column;gap:12px;">
           <?php foreach ($packages as $pkg): ?>
           <div class="card">
-            <div class="card-body" style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;">
-              <div>
-                <h4 style="margin-bottom:4px;"><?= clean($pkg['name']) ?></h4>
-                <?php if ($pkg['duration_hours']): ?><div style="font-size:.82rem;color:var(--muted);margin-bottom:4px;"><i class="fa fa-clock"></i> <?= $pkg['duration_hours'] ?> hours</div><?php endif; ?>
-                <?php if ($pkg['description']): ?><p style="font-size:.88rem;"><?= clean(truncate($pkg['description'], 100)) ?></p><?php endif; ?>
-              </div>
-              <div style="text-align:right;flex-shrink:0;">
-                <div style="font-size:1.3rem;font-weight:800;color:var(--primary);"><?= money($pkg['price']) ?></div>
-                <form method="POST" style="margin-top:8px;" onsubmit="return confirm('Remove this package?')">
-                  <?= csrfField() ?>
-                  <input type="hidden" name="action" value="delete_package">
-                  <input type="hidden" name="pkg_id" value="<?= $pkg['id'] ?>">
-                  <button type="submit" class="btn btn-danger btn-sm">Remove</button>
-                </form>
-              </div>
+            <div class="card-body">
+              <form method="POST">
+                <?= csrfField() ?>
+                <input type="hidden" name="action" value="update_package">
+                <input type="hidden" name="pkg_id" value="<?= $pkg['id'] ?>">
+                <div class="form-row">
+                  <div class="form-group">
+                    <label class="form-label">Package Name</label>
+                    <input type="text" name="pkg_name" class="form-control" value="<?= clean($pkg['name']) ?>" required>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">Price (TZS)</label>
+                    <input type="number" name="pkg_price" class="form-control" value="<?= clean($pkg['price']) ?>" min="0" step="500" required>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Duration (hours)</label>
+                  <input type="number" name="pkg_duration" class="form-control" value="<?= clean($pkg['duration_hours'] ?? '') ?>" min="1">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Description</label>
+                  <textarea name="pkg_description" class="form-control" rows="2"><?= clean($pkg['description'] ?? '') ?></textarea>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Inclusions (one per line)</label>
+                  <textarea name="pkg_inclusions" class="form-control" rows="3"><?= clean($pkg['inclusions'] ?? '') ?></textarea>
+                </div>
+                <div style="display:flex;gap:8px;justify-content:flex-end;">
+                  <button type="submit" class="btn btn-primary btn-sm">Update Package</button>
+                </div>
+              </form>
+              <form method="POST" style="margin-top:8px;text-align:right;" onsubmit="return confirm('Remove this package?')">
+                <?= csrfField() ?>
+                <input type="hidden" name="action" value="delete_package">
+                <input type="hidden" name="pkg_id" value="<?= $pkg['id'] ?>">
+                <button type="submit" class="btn btn-danger btn-sm">Delete Package</button>
+              </form>
             </div>
           </div>
           <?php endforeach; ?>
@@ -326,7 +387,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <input type="text" name="pkg_name" class="form-control" placeholder="e.g., Basic, Premium, Custom" required>
               </div>
               <div class="form-group">
-                <label class="form-label">Price (KSh) <span class="req">*</span></label>
+                <label class="form-label">Price (TZS) <span class="req">*</span></label>
                 <input type="number" name="pkg_price" class="form-control" placeholder="75000" min="0" step="500" required>
               </div>
               <div class="form-group">
@@ -371,7 +432,7 @@ require_once __DIR__ . '/../includes/header.php';
               </div>
               <div class="form-group">
                 <label class="form-label">Caption / Title</label>
-                <input type="text" name="media_title" class="form-control" placeholder="e.g., Nairobi Wedding 2024">
+                <input type="text" name="media_title" class="form-control" placeholder="e.g., Dar es Salaam Wedding 2024">
               </div>
             </div>
             <button type="submit" class="btn btn-primary">Upload</button>
@@ -412,4 +473,23 @@ require_once __DIR__ . '/../includes/header.php';
   </div>
 </div>
 
+<?php $extraScript = <<<'HTML'
+<script>
+document.getElementById('categorySelect')?.addEventListener('change', function () {
+  const group = document.getElementById('performanceSubcategoryGroup');
+  if (group) group.style.display = this.value === 'performance_group' ? '' : 'none';
+});
+
+// Activate tab based on URL hash
+window.addEventListener('DOMContentLoaded', function() {
+  const hash = window.location.hash.replace('#', '');
+  if (hash) {
+    const tabBtn = document.querySelector(`.tab-btn[data-tab="${hash}"]`);
+    if (tabBtn) {
+      tabBtn.click();
+    }
+  }
+});
+</script>
+HTML; ?>
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

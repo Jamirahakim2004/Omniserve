@@ -77,16 +77,6 @@ require_once __DIR__ . '/../includes/header.php';
   </div>
 </div>
 
-<!-- Quick Actions -->
-<div class="quick-actions mb-24">
-  <a href="<?= APP_URL ?>/client/search.php?category=mc" class="quick-action"><i class="fa fa-microphone">🎤</i><span>Find an MC</span></a>
-  <a href="<?= APP_URL ?>/client/search.php?category=dj" class="quick-action"><i>🎧</i><span>Find a DJ</span></a>
-  <a href="<?= APP_URL ?>/client/search.php?category=performance_group" class="quick-action"><i>🎭</i><span>Performance Group</span></a>
-  <a href="<?= APP_URL ?>/client/my-bookings.php" class="quick-action"><i class="fa fa-calendar-alt"></i><span>My Bookings</span></a>
-  <a href="<?= APP_URL ?>/client/messages.php" class="quick-action"><i class="fa fa-comments"></i><span>Messages <?= $unreadMessages > 0 ? "({$unreadMessages})" : '' ?></span></a>
-  <a href="<?= APP_URL ?>/client/profile.php" class="quick-action"><i class="fa fa-user-edit"></i><span>Edit Profile</span></a>
-</div>
-
 <div style="display:grid;grid-template-columns:1fr 360px;gap:24px;" class="dashboard-main-grid">
   <!-- Left column -->
   <div>

@@ -10,7 +10,7 @@ $pid = (int)$profile['id'];
 // Earnings summary
 $summary = db()->fetch(
     "SELECT
-        SUM(CASE WHEN p.status = 'completed' THEN p.amount ELSE 0 END) AS total_earned,
+        SUM(CASE WHEN b.status = 'completed' AND p.status = 'completed' AND p.payment_type = 'full' THEN p.amount ELSE 0 END) AS total_earned,
         SUM(CASE WHEN p.status = 'pending'   THEN p.amount ELSE 0 END) AS pending_amount,
         COUNT(DISTINCT b.id) AS paid_bookings
      FROM payments p JOIN bookings b ON b.id = p.booking_id
@@ -29,7 +29,7 @@ $monthlyEarnings = db()->fetchAll(
             DATE_FORMAT(p.paid_at, '%b %Y') AS month_label,
             SUM(p.amount) AS total
      FROM payments p JOIN bookings b ON b.id = p.booking_id
-     WHERE b.provider_id = ? AND p.status = 'completed' AND p.paid_at >= DATE_SUB(NOW(), INTERVAL 6 MONTH)
+     WHERE b.provider_id = ? AND b.status = 'completed' AND p.status = 'completed' AND p.payment_type = 'full' AND p.paid_at >= DATE_SUB(NOW(), INTERVAL 6 MONTH)
      GROUP BY DATE_FORMAT(p.paid_at, '%Y-%m'), DATE_FORMAT(p.paid_at, '%b %Y') ORDER BY DATE_FORMAT(p.paid_at, '%Y-%m') ASC",
     [$pid]
 );
@@ -150,7 +150,7 @@ require_once __DIR__ . '/../includes/header.php';
           </select>
         </div>
         <div class="form-group">
-          <label class="form-label">Amount (KSh)</label>
+          <label class="form-label">Amount (TZS)</label>
           <input type="number" class="form-control" placeholder="Enter amount" max="<?= $netEarnings ?>" min="1000">
         </div>
         <button class="btn btn-success btn-block" onclick="alert('Payout feature coming soon! Contact support to process your withdrawal.')">
@@ -188,7 +188,7 @@ if (ctx) {
     data: {
       labels: <?= json_encode(array_column($monthlyEarnings, 'month_label')) ?>,
       datasets: [{
-        label: 'Earnings (KSh)',
+        label: 'Earnings (TZS)',
         data: <?= json_encode(array_column($monthlyEarnings, 'total')) ?>,
         backgroundColor: 'rgba(124,58,237,0.7)',
         borderColor: '#7C3AED',
@@ -200,7 +200,7 @@ if (ctx) {
       responsive: true, maintainAspectRatio: false,
       plugins: { legend: { display: false } },
       scales: {
-        y: { beginAtZero: true, ticks: { callback: v => 'KSh ' + v.toLocaleString() } }
+        y: { beginAtZero: true, ticks: { callback: v => 'TZS ' + v.toLocaleString() } }
       }
     }
   });

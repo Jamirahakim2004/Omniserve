@@ -75,6 +75,7 @@ $pageTitle     = isset($pageTitle) ? $pageTitle . ' | ' . APP_NAME : APP_NAME;
                 <i class="fa fa-comments"></i> Messages <?= $unreadMsgs > 0 ? "<span class='nav-badge'>{$unreadMsgs}</span>" : '' ?>
             </a>
             <a href="<?= APP_URL ?>/provider/availability.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) === 'availability.php' ? 'active' : '' ?>"><i class="fa fa-calendar"></i> Availability</a>
+            <a href="<?= APP_URL ?>/provider/profile-setup.php#packages" class="nav-link <?= basename($_SERVER['PHP_SELF']) === 'profile-setup.php' ? 'active' : '' ?>"><i class="fa fa-box"></i> Packages</a>
             <a href="<?= APP_URL ?>/provider/earnings.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) === 'earnings.php' ? 'active' : '' ?>"><i class="fa fa-dollar-sign"></i> Earnings</a>
             <a href="<?= APP_URL ?>/provider/profile-setup.php" class="nav-link <?= basename($_SERVER['PHP_SELF']) === 'profile-setup.php' ? 'active' : '' ?>"><i class="fa fa-user-edit"></i> My Profile</a>
 

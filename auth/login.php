@@ -98,25 +98,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           <label class="form-label">Email Address</label>
           <div class="input-group">
             <i class="fa fa-envelope input-group-icon"></i>
-            <input type="email" name="email" class="form-control" placeholder="you@example.com" value="<?= clean(post('email')) ?>" required autofocus>
+            <input type="email" name="email" class="form-control" placeholder="you@example.com" value="<?= clean(post('email')) ?>" required autofocus autocomplete="username">
           </div>
         </div>
 
         <div class="form-group">
-          <label class="form-label" style="display:flex;justify-content:space-between;">
-            Password
-            <a href="<?= APP_URL ?>/auth/forgot-password.php" style="font-weight:400;font-size:.82rem;">Forgot password?</a>
-          </label>
+          <label class="form-label">Password</label>
           <div class="input-group">
             <i class="fa fa-lock input-group-icon"></i>
-            <input type="password" name="password" id="passwordInput" class="form-control" placeholder="••••••••" required>
+            <input type="password" name="password" id="passwordInput" class="form-control" placeholder="••••••••" required autocomplete="current-password">
             <button type="button" class="password-toggle"><i class="fa fa-eye"></i></button>
           </div>
         </div>
 
-        <div class="form-group" style="display:flex;align-items:center;gap:10px;">
-          <input type="checkbox" name="remember" id="rememberMe" style="width:16px;height:16px;accent-color:var(--primary);">
-          <label for="rememberMe" style="font-size:.9rem;margin:0;cursor:pointer;">Keep me signed in for 30 days</label>
+        <div class="form-group" style="display:flex;align-items:center;gap:8px;margin-bottom:20px;">
+          <input type="checkbox" name="remember" id="remember" style="width:16px;height:16px;cursor:pointer;">
+          <label for="remember" style="font-size:.88rem;color:var(--muted);cursor:pointer;">Remember me</label>
         </div>
 
         <button type="submit" class="btn btn-primary btn-block btn-lg">Sign In <i class="fa fa-arrow-right"></i></button>
@@ -126,7 +123,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         Don't have an account? <a href="<?= APP_URL ?>/auth/register.php"><strong>Create one free →</strong></a>
       </p>
       <p class="auth-footer" style="margin-top:8px;">
-        Are you an entertainment provider? <a href="<?= APP_URL ?>/auth/register.php?type=provider"><strong>Join here →</strong></a>
+        Forgot your password? <a href="<?= APP_URL ?>/auth/forgot-password.php"><strong>Reset it here →</strong></a>
       </p>
     </div>
   </div>

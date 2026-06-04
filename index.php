@@ -40,15 +40,24 @@ require_once __DIR__ . '/includes/header.php';
 
       <!-- Search Bar -->
       <form class="hero-search" id="searchForm" action="<?= APP_URL ?>/client/search.php" method="GET">
-        <select name="category" class="form-control" style="max-width:180px;">
-          <option value="">All Categories</option>
-          <?php foreach (PROVIDER_CATEGORIES as $key => $cat): ?>
-          <option value="<?= $key ?>"><?= $cat['icon'] ?> <?= $cat['label'] ?></option>
-          <?php endforeach; ?>
-        </select>
-        <input type="text" name="city" class="form-control" placeholder="📍 City or Region">
-        <input type="date" name="date" class="form-control" style="max-width:160px;" min="<?= date('Y-m-d') ?>">
-        <button type="submit" class="btn btn-secondary btn-lg"><i class="fa fa-search"></i> Search</button>
+        <div class="search-input-group">
+          <i class="fa fa-search search-icon"></i>
+          <select name="category" class="form-control">
+            <option value="">All Categories</option>
+            <?php foreach (PROVIDER_CATEGORIES as $key => $cat): ?>
+            <option value="<?= $key ?>"><?= $cat['label'] ?></option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+        <div class="search-input-group">
+          <i class="fa fa-map-marker-alt search-icon"></i>
+          <input type="text" name="city" class="form-control" placeholder="City or Region">
+        </div>
+        <div class="search-input-group">
+          <i class="fa fa-calendar search-icon"></i>
+          <input type="date" name="date" class="form-control" min="<?= date('Y-m-d') ?>">
+        </div>
+        <button type="submit" class="btn btn-secondary btn-lg">Search</button>
       </form>
 
       <div class="hero-stats">
@@ -112,8 +121,10 @@ require_once __DIR__ . '/includes/header.php';
           <div class="provider-card-cover">
             <?php if ($p['cover_image']): ?>
             <img src="<?= coverUrl($p['cover_image']) ?>" alt="cover" loading="lazy">
+            <?php else: ?>
+            <img src="https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80" alt="entertainment" loading="lazy">
             <?php endif; ?>
-            <span class="provider-cat-badge"><?= categoryIcon($p['category']) ?> <?= categoryLabel($p['category']) ?></span>
+            <span class="provider-cat-badge"><?= categoryIcon($p['category'], $p['subcategory'] ?? null) ?> <?= categoryLabel($p['category'], $p['subcategory'] ?? null) ?></span>
             <?php if ($p['is_featured']): ?>
             <span class="featured-badge">⭐ Featured</span>
             <?php endif; ?>
@@ -121,19 +132,18 @@ require_once __DIR__ . '/includes/header.php';
           <div class="provider-card-body">
             <img src="<?= avatarUrl($p['avatar'], $p['name']) ?>" alt="<?= clean($p['name']) ?>" class="provider-card-avatar" loading="lazy">
             <div class="provider-card-name"><?= clean($p['name']) ?></div>
-            <div class="provider-card-location"><i class="fa fa-map-marker-alt"></i> <?= clean($p['city'] ?? 'Kenya') ?></div>
+            <div class="provider-card-location"><i class="fa fa-map-marker-alt"></i> <?= clean($p['city'] ?? 'Tanzania') ?></div>
             <div class="provider-card-rating">
-              <?= renderStars((float)$p['rating']) ?>
-              <strong><?= number_format((float)$p['rating'], 1) ?></strong>
-              <span>(<?= $p['total_reviews'] ?> reviews)</span>
+              <div class="rating-stars"><?= renderStars((float)$p['rating']) ?></div>
+              <div class="rating-score">
+                <strong><?= number_format((float)$p['rating'], 1) ?></strong>
+                <span>(<?= $p['total_reviews'] ?>)</span>
+              </div>
             </div>
             <?php if ($p['tagline']): ?>
             <p style="font-size:.85rem;color:var(--muted);margin-bottom:8px;"><?= clean(truncate($p['tagline'], 70)) ?></p>
             <?php endif; ?>
             <div class="provider-card-footer">
-              <div class="provider-card-price">
-                From <strong><?= $p['base_rate'] ? money((float)$p['base_rate']) : 'Custom' ?></strong>
-              </div>
               <span class="btn btn-outline btn-sm">View Profile</span>
             </div>
           </div>
@@ -180,10 +190,34 @@ require_once __DIR__ . '/includes/header.php';
 <div class="stats-bar">
   <div class="container">
     <div class="stats-grid">
-      <div class="stat-item"><strong><?= $totalProviders ?>+</strong><span>Entertainment Providers</span></div>
-      <div class="stat-item"><strong>50+</strong><span>Cities Covered</span></div>
-      <div class="stat-item"><strong><?= $totalBookings ?>+</strong><span>Events Powered</span></div>
-      <div class="stat-item"><strong>98%</strong><span>Satisfaction Rate</span></div>
+      <div class="stat-item">
+        <div class="stat-icon">🎭</div>
+        <div class="stat-content">
+          <strong><?= $totalProviders ?>+</strong>
+          <span>Entertainment Providers</span>
+        </div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-icon">🌍</div>
+        <div class="stat-content">
+          <strong>50+</strong>
+          <span>Cities Covered</span>
+        </div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-icon">🎉</div>
+        <div class="stat-content">
+          <strong><?= $totalBookings ?>+</strong>
+          <span>Events Powered</span>
+        </div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-icon">⭐</div>
+        <div class="stat-content">
+          <strong>98%</strong>
+          <span>Satisfaction Rate</span>
+        </div>
+      </div>
     </div>
   </div>
 </div>
@@ -203,7 +237,7 @@ require_once __DIR__ . '/includes/header.php';
           <img src="https://ui-avatars.com/api/?name=Amina+Wanjiru&background=F59E0B&color=fff&size=64" alt="Amina" class="testimonial-avatar">
           <div>
             <div class="testimonial-name">Amina Wanjiru</div>
-            <div class="testimonial-role">Wedding Planner, Nairobi</div>
+            <div class="testimonial-role">Wedding Planner, Dar es Salaam</div>
           </div>
         </div>
       </div>

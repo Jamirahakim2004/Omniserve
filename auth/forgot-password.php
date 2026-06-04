@@ -17,10 +17,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_GET['token'])) {
         $token   = bin2hex(random_bytes(32));
         $expires = date('Y-m-d H:i:s', strtotime('+1 hour'));
         db()->update('UPDATE users SET reset_token = ?, reset_expires = ? WHERE id = ?', [$token, $expires, $user['id']]);
-        // In production: send email with link
         $resetLink = APP_URL . '/auth/forgot-password.php?token=' . $token;
-        // For demo: just show the link
-        $message = "Password reset link (demo): <a href=\"{$resetLink}\">{$resetLink}</a>";
+        // Send email with reset link
+        try {
+            sendPasswordResetEmail($user['email'], $user['name'], $resetLink);
+            $message = "If that email is registered, you'll receive a reset link shortly.";
+        } catch (Exception $e) {
+            // Log error but don't reveal to user
+            error_log('Password reset email failed: ' . $e->getMessage());
+            $message = "If that email is registered, you'll receive a reset link shortly.";
+        }
     } else {
         $message = "If that email is registered, you'll receive a reset link shortly.";
     }
@@ -91,7 +97,7 @@ if (isset($_GET['token'])) {
       <div style="font-size:3rem;margin-bottom:16px;">📧</div>
       <h2 style="margin-bottom:8px;">Check Your Email</h2>
       <p style="color:var(--muted);margin-bottom:20px;">We've sent password reset instructions to your email address.</p>
-      <?php if ($message): ?><div class="alert alert-info" style="text-align:left;"><?= $message ?></div><?php endif; ?>
+      <div class="alert alert-info" style="text-align:left;"><?= $message ?></div>
     </div>
 
     <?php elseif ($step === 'reset'): ?>

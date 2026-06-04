@@ -35,7 +35,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $values['event_location'] = trim(post('event_location'));
     $values['event_type']     = trim(post('event_type'));
     $values['requirements']   = trim(post('requirements'));
-    $values['agreed_price']   = trim(post('agreed_price'));
     $values['package_id']     = (int)post('package_id') ?: null;
 
     if (!$values['event_title'])    $errors[] = 'Event title is required.';
@@ -43,11 +42,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($values['event_date'] < date('Y-m-d')) $errors[] = 'Event date must be in the future.';
     if (!$values['event_time'])     $errors[] = 'Event time is required.';
     if (!$values['event_location']) $errors[] = 'Event location is required.';
+    if (!empty($packages) && !$values['package_id']) $errors[] = 'Please select one of the available packages.';
+
+    $selectedPackage = null;
+    if ($values['package_id']) {
+        $selectedPackage = db()->fetch('SELECT * FROM provider_packages WHERE id = ? AND provider_id = ? AND is_active = 1', [$values['package_id'], $providerId]);
+        if (!$selectedPackage) $errors[] = 'Selected package is not available.';
+    }
+
+    // Check provider availability
+    if (empty($errors) && $values['event_date']) {
+        $availability = db()->fetch(
+            "SELECT is_available, time_slots FROM provider_availability 
+             WHERE provider_id = ? AND avail_date = ?",
+            [$providerId, $values['event_date']]
+        );
+        
+        if ($availability && $availability['is_available'] == 0) {
+            $errors[] = 'This date is blocked by the provider. Please choose another date.';
+        }
+        
+        // Check if provider already has a booking on this date
+        $existingBooking = db()->fetch(
+            "SELECT COUNT(*) as count FROM bookings 
+             WHERE provider_id = ? AND event_date = ? AND status NOT IN ('cancelled', 'declined')",
+            [$providerId, $values['event_date']]
+        );
+        
+        if ($existingBooking && $existingBooking['count'] > 0) {
+            $errors[] = 'This date is already booked. Please choose another date.';
+        }
+    }
 
     if (empty($errors)) {
         $ref     = generateBookingRef();
-        $price   = $values['agreed_price'] ?: ($selectedPackage['price'] ?? $provider['base_rate'] ?? null);
-        $deposit = $price ? round($price * (float)setting('min_deposit_percent', 0.3), 2) : null;
+        $price   = $selectedPackage['price'] ?? ($provider['base_rate'] ?? null);
 
         $bookingId = db()->insert(
             "INSERT INTO bookings (booking_ref, client_id, provider_id, package_id, event_title, event_date, event_time,
@@ -57,7 +86,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $ref, $user['id'], $providerId, $values['package_id'],
                 $values['event_title'], $values['event_date'], $values['event_time'],
                 $values['event_duration'], $values['event_location'], $values['event_type'],
-                $values['requirements'], $price, $deposit
+                $values['requirements'], $price, null
             ]
         );
 
@@ -159,36 +188,34 @@ require_once __DIR__ . '/../includes/header.php';
 
           <?php if (!empty($packages)): ?>
           <div class="form-group">
-            <label class="form-label">Select Package (optional)</label>
+            <label class="form-label">Select Package <span class="req">*</span></label>
             <select name="package_id" class="form-control" id="package_select">
-              <option value="">No package — I'll provide custom details</option>
+              <option value="">Choose an available package…</option>
               <?php foreach ($packages as $pkg): ?>
-              <option value="<?= $pkg['id'] ?>" data-price="<?= $pkg['price'] ?>" <?= ($values['package_id'] ?? $packageId) == $pkg['id'] ? 'selected' : '' ?>><?= clean($pkg['name']) ?> — <?= money($pkg['price']) ?></option>
+              <option value="<?= $pkg['id'] ?>" data-price-label="<?= money((float)$pkg['price']) ?>" <?= ($values['package_id'] ?? $packageId) == $pkg['id'] ? 'selected' : '' ?>><?= clean($pkg['name']) ?> — <?= money((float)$pkg['price']) ?><?= $pkg['duration_hours'] ? ' · ' . (int)$pkg['duration_hours'] . ' hours' : '' ?></option>
               <?php endforeach; ?>
             </select>
+            <div class="form-hint">The booking price will be taken from the package selected here.</div>
           </div>
+          <?php else: ?>
+          <div class="alert alert-warning">This provider has not uploaded packages yet. You can still send a request using their base rate.</div>
           <?php endif; ?>
 
-          <div class="form-group">
-            <label class="form-label">Agreed Price (KSh)</label>
-            <div class="input-group">
-              <i class="fa fa-dollar-sign input-group-icon"></i>
-              <input type="number" name="agreed_price" class="form-control" placeholder="Leave blank to use package or base price" value="<?= clean($values['agreed_price'] ?? '') ?>" min="0" step="100" id="agreed_price_input">
+          <div class="form-group" style="background:var(--light);border-radius:var(--radius-sm);padding:14px;">
+            <label class="form-label">Booking Price</label>
+            <div style="font-size:1.2rem;font-weight:800;color:var(--primary);" id="selected_package_price">
+              <?php if ($selectedPackage): ?>
+              <?= money((float)$selectedPackage['price']) ?>
+              <?php else: ?>
+              <?= $provider['base_rate'] ? money((float)$provider['base_rate']) : 'Select a package' ?>
+              <?php endif; ?>
             </div>
-            <div class="form-hint">Calculated price: <strong id="calculated_price"><?= $provider['base_rate'] ? money((float)$provider['base_rate'] * 2) : 'N/A' ?></strong></div>
-            <input type="hidden" id="base_rate" data-rate="<?= (float)$provider['base_rate'] ?>">
           </div>
 
           <div class="form-group">
             <label class="form-label">Special Requirements</label>
             <textarea name="requirements" class="form-control" rows="4" placeholder="Any specific requirements, theme, songs, dress code, setup needs…"><?= clean($values['requirements'] ?? '') ?></textarea>
             <div class="form-hint">Be as detailed as possible so the provider can best serve you.</div>
-          </div>
-
-          <div class="form-group" style="background:var(--secondary-light);border-radius:var(--radius-sm);padding:14px;">
-            <div style="font-size:.88rem;color:var(--dark);">
-              <strong>⚠️ Booking Policy:</strong> A deposit of <?= setting('min_deposit_percent', 30) ?>% of the agreed price is required upon confirmation. The remaining balance is due on the event day.
-            </div>
           </div>
 
           <button type="submit" class="btn btn-primary btn-block btn-lg"><i class="fa fa-calendar-plus"></i> Send Booking Request</button>
@@ -202,13 +229,12 @@ require_once __DIR__ . '/../includes/header.php';
         <div class="card-body">
           <img src="<?= avatarUrl($provider['avatar'], $provider['name']) ?>" style="width:72px;height:72px;border-radius:50%;object-fit:cover;margin-bottom:12px;">
           <h4 style="margin-bottom:2px;"><?= clean($provider['name']) ?></h4>
-          <p style="font-size:.85rem;color:var(--muted);margin-bottom:8px;"><?= categoryIcon($provider['category']) ?> <?= categoryLabel($provider['category']) ?></p>
+          <p style="font-size:.85rem;color:var(--muted);margin-bottom:8px;"><?= categoryIcon($provider['category'], $provider['subcategory'] ?? null) ?> <?= categoryLabel($provider['category'], $provider['subcategory'] ?? null) ?></p>
           <?php if ($provider['city']): ?><p style="font-size:.85rem;color:var(--muted);margin-bottom:8px;"><i class="fa fa-map-marker-alt"></i> <?= clean($provider['city']) ?></p><?php endif; ?>
           <div style="display:flex;align-items:center;gap:6px;margin-bottom:16px;"><?= renderStars((float)$provider['rating']) ?> <span style="font-size:.85rem;color:var(--muted);">(<?= $provider['total_reviews'] ?> reviews)</span></div>
           <div class="divider"></div>
           <div style="font-size:.85rem;color:var(--muted);">
             <div style="display:flex;justify-content:space-between;margin-bottom:6px;"><span>Base rate:</span><strong style="color:var(--dark);"><?= $provider['base_rate'] ? money((float)$provider['base_rate']) : 'Custom' ?></strong></div>
-            <div style="display:flex;justify-content:space-between;margin-bottom:6px;"><span>Min deposit:</span><strong style="color:var(--dark);"><?= setting('min_deposit_percent', 30) ?>%</strong></div>
             <div style="display:flex;justify-content:space-between;"><span>Events done:</span><strong style="color:var(--dark);"><?= $provider['total_bookings'] ?></strong></div>
           </div>
         </div>
@@ -221,4 +247,13 @@ require_once __DIR__ . '/../includes/header.php';
 @media(max-width:768px){ .booking-grid{ grid-template-columns:1fr !important; } }
 </style>
 
+<?php $extraScript = <<<'HTML'
+<script>
+document.getElementById('package_select')?.addEventListener('change', function () {
+  const selected = this.options[this.selectedIndex];
+  const priceBox = document.getElementById('selected_package_price');
+  if (priceBox) priceBox.textContent = selected?.dataset.priceLabel || 'Select a package';
+});
+</script>
+HTML; ?>
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

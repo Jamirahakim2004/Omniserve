@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">jamila</string>
+    <string name="title_activity_main">jamila</string>
+    <string name="package_name">com.hakim.jamila</string>
+    <string name="custom_url_scheme">com.hakim.jamila</string>
+</resources>

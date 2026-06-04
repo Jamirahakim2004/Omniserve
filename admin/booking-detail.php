@@ -165,7 +165,6 @@ require_once __DIR__ . '/../includes/header.php';
       <div class="card-header"><h4>💰 Financial</h4></div>
       <div class="card-body" style="font-size:.88rem;">
         <div style="display:flex;justify-content:space-between;margin-bottom:8px;"><span style="color:var(--muted);">Agreed Price</span><strong><?= $booking['agreed_price'] ? money((float)$booking['agreed_price']) : 'TBD' ?></strong></div>
-        <div style="display:flex;justify-content:space-between;margin-bottom:8px;"><span style="color:var(--muted);">Deposit</span><strong><?= $booking['deposit_amount'] ? money((float)$booking['deposit_amount']) : '—' ?></strong></div>
         <?php if ($booking['agreed_price']): ?>
         <div style="display:flex;justify-content:space-between;margin-bottom:8px;"><span style="color:var(--muted);">Platform Commission (<?= (int)(COMMISSION_RATE*100) ?>%)</span><strong style="color:var(--primary);"><?= money((float)$booking['agreed_price'] * COMMISSION_RATE) ?></strong></div>
         <?php endif; ?>

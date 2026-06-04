@@ -24,10 +24,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'confirm' && $booking['status'] === 'pending') {
         db()->update("UPDATE bookings SET status = 'confirmed' WHERE id = ?", [$bookingId]);
         db()->update('UPDATE provider_profiles SET total_bookings = total_bookings + 1 WHERE id = ?', [$pid]);
+        
+        // Create consultation appointment
+        $appointmentDate = date('Y-m-d', strtotime('+2 days'));
+        $appointmentTime = '10:00:00';
+        
+        db()->insert(
+            "INSERT INTO consultation_appointments 
+            (booking_id, client_id, provider_id, appointment_date, appointment_time, appointment_type, status) 
+            VALUES (?, ?, ?, ?, ?, 'physical', 'pending')",
+            [$bookingId, $booking['client_user_id'], $pid, $appointmentDate, $appointmentTime]
+        );
+        
         createNotification($booking['client_user_id'], NOTIF_BOOKING_CONFIRM, 'Booking Confirmed! 🎉',
             "Your booking for \"{$booking['event_title']}\" has been confirmed!",
             APP_URL . '/client/booking-detail.php?id=' . $bookingId);
-        flash('success', 'Booking confirmed!');
+        
+        // Notify about consultation appointment
+        createNotification($booking['client_user_id'], 'consultation_scheduled', 'Consultation Appointment Scheduled',
+            "A consultation appointment has been scheduled for " . date('F j, Y', strtotime($appointmentDate)) . " at 10:00 AM.",
+            APP_URL . '/client/appointment-detail.php?booking_id=' . $bookingId);
+        
+        createNotification($user['id'], 'consultation_scheduled', 'Consultation Appointment Scheduled',
+            "A consultation appointment has been scheduled for " . date('F j, Y', strtotime($appointmentDate)) . " at 10:00 AM.",
+            APP_URL . '/provider/appointment-detail.php?booking_id=' . $bookingId);
+        
+        flash('success', 'Booking confirmed! Consultation appointment has been scheduled.');
     }
     if ($action === 'decline' && $booking['status'] === 'pending') {
         db()->update("UPDATE bookings SET status = 'declined', cancelled_by = 'provider', cancellation_reason = ? WHERE id = ?",
@@ -119,7 +141,6 @@ require_once __DIR__ . '/../includes/header.php';
           <div style="grid-column:1/-1;"><div style="font-size:.75rem;color:var(--muted);">Location</div><div style="font-weight:600;"><?= clean($booking['event_location']) ?></div></div>
           <?php if ($booking['agreed_price']): ?>
           <div><div style="font-size:.75rem;color:var(--muted);">Agreed Price</div><div style="font-size:1.2rem;font-weight:800;color:var(--primary);"><?= money((float)$booking['agreed_price']) ?></div></div>
-          <div><div style="font-size:.75rem;color:var(--muted);">Deposit</div><div style="font-weight:600;"><?= $booking['deposit_amount'] ? money((float)$booking['deposit_amount']) : '—' ?></div></div>
           <?php endif; ?>
           <?php if ($booking['requirements']): ?>
           <div style="grid-column:1/-1;">

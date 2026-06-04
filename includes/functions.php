@@ -82,9 +82,24 @@ function csrfField(): string {
 function verifyCsrf(): void {
     startSession();
     $token = $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
-    if (!hash_equals($_SESSION['csrf_token'] ?? '', $token)) {
+    $sessionToken = $_SESSION['csrf_token'] ?? '';
+    
+    if (empty($sessionToken)) {
+        error_log('CSRF token missing from session');
         http_response_code(403);
-        die('Invalid CSRF token.');
+        die('CSRF token expired. Please refresh the page and try again.');
+    }
+    
+    if (empty($token)) {
+        error_log('CSRF token missing from request');
+        http_response_code(403);
+        die('CSRF token missing. Please refresh the page and try again.');
+    }
+    
+    if (!hash_equals($sessionToken, $token)) {
+        error_log('CSRF token mismatch: session=' . substr($sessionToken, 0, 8) . '..., post=' . substr($token, 0, 8) . '...');
+        http_response_code(403);
+        die('Invalid CSRF token. Please refresh the page and try again.');
     }
 }
 
@@ -122,7 +137,7 @@ function get(string $key, mixed $default = ''): mixed {
 
 // ─── Formatting ──────────────────────────────────────────────
 function money(float $amount): string {
-    return CURRENCY_SYMBOL . ' ' . number_format($amount, 2);
+    return APP_CURRENCY_SYMBOL . ' ' . number_format($amount, 2);
 }
 
 function dateHuman(string $date): string {
@@ -243,10 +258,16 @@ function renderPagination(array $p): string {
 }
 
 // ─── Category helpers ─────────────────────────────────────────
-function categoryLabel(string $cat): string {
+function categoryLabel(string $cat, ?string $subcategory = null): string {
+    if ($cat === 'performance_group' && $subcategory && array_key_exists($subcategory, PERFORMANCE_GROUP_SUBCATEGORIES)) {
+        return PERFORMANCE_GROUP_SUBCATEGORIES[$subcategory]['label'];
+    }
     return PROVIDER_CATEGORIES[$cat]['label'] ?? ucfirst($cat);
 }
-function categoryIcon(string $cat): string {
+function categoryIcon(string $cat, ?string $subcategory = null): string {
+    if ($cat === 'performance_group' && $subcategory && array_key_exists($subcategory, PERFORMANCE_GROUP_SUBCATEGORIES)) {
+        return PERFORMANCE_GROUP_SUBCATEGORIES[$subcategory]['icon'];
+    }
     return PROVIDER_CATEGORIES[$cat]['icon'] ?? '🎵';
 }
 function categoryColor(string $cat): string {
@@ -283,4 +304,108 @@ function statusBadge(string $status): string {
     $label = $map[$status]['label'] ?? ucfirst($status);
     $color = $map[$status]['color'] ?? 'secondary';
     return "<span class=\"badge badge-{$color}\">{$label}</span>";
+}
+
+// ─── Email ───────────────────────────────────────────────────
+function sendEmail(string $to, string $subject, string $message, bool $isHtml = true): bool {
+    $headers = [
+        'From' => SMTP_FROM_NAME . ' <' . SMTP_FROM_EMAIL . '>',
+        'Reply-To' => SMTP_FROM_EMAIL,
+        'MIME-Version' => '1.0',
+        'Content-Type' => $isHtml ? 'text/html; charset=UTF-8' : 'text/plain; charset=UTF-8',
+        'X-Mailer' => 'PHP/' . phpversion()
+    ];
+    
+    $headerString = '';
+    foreach ($headers as $key => $value) {
+        $headerString .= $key . ': ' . $value . "\r\n";
+    }
+    
+    $additionalParams = '-f' . escapeshellarg(SMTP_FROM_EMAIL);
+    return mail($to, $subject, $message, $headerString, $additionalParams);
+}
+
+function sendWelcomeEmail(string $to, string $name, string $role): bool {
+    $subject = 'Welcome to ' . APP_NAME . '!';
+    $roleLabel = ucfirst($role);
+    
+    $message = "
+    <html>
+    <head>
+        <style>
+            body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+            .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+            .header { background: #7C3AED; color: white; padding: 20px; text-align: center; }
+            .content { padding: 20px; background: #f9f9f9; }
+            .button { display: inline-block; padding: 12px 24px; background: #7C3AED; color: white; text-decoration: none; border-radius: 5px; margin-top: 20px; }
+            .footer { text-align: center; padding: 20px; color: #666; font-size: 12px; }
+        </style>
+    </head>
+    <body>
+        <div class='container'>
+            <div class='header'>
+                <h1>🎭 Welcome to " . APP_NAME . "!</h1>
+            </div>
+            <div class='content'>
+                <p>Hi " . htmlspecialchars($name) . ",</p>
+                <p>Welcome to " . APP_NAME . "! We're excited to have you as a " . $roleLabel . " on our platform.</p>
+                <p>Your account has been successfully created. You can now log in and start using our platform.</p>
+                <p><a href='" . APP_URL . "/auth/login.php' class='button'>Login to Your Account</a></p>
+                <p>If you have any questions, feel free to contact our support team.</p>
+                <p>Best regards,<br>The " . APP_NAME . " Team</p>
+            </div>
+            <div class='footer'>
+                <p>&copy; " . date('Y') . " " . APP_NAME . ". All rights reserved.</p>
+            </div>
+        </div>
+    </body>
+    </html>
+    ";
+    
+    return sendEmail($to, $subject, $message, true);
+}
+
+function sendPasswordResetEmail(string $to, string $name, string $resetLink): bool {
+    $subject = 'Reset Your Password - ' . APP_NAME;
+    
+    $message = "
+    <html>
+    <head>
+        <style>
+            body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+            .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+            .header { background: #7C3AED; color: white; padding: 20px; text-align: center; }
+            .content { padding: 20px; background: #f9f9f9; }
+            .button { display: inline-block; padding: 12px 24px; background: #7C3AED; color: white; text-decoration: none; border-radius: 5px; margin-top: 20px; }
+            .footer { text-align: center; padding: 20px; color: #666; font-size: 12px; }
+            .warning { background: #fff3cd; border-left: 4px solid #ffc107; padding: 12px; margin: 16px 0; }
+        </style>
+    </head>
+    <body>
+        <div class='container'>
+            <div class='header'>
+                <h1>🔐 Password Reset Request</h1>
+            </div>
+            <div class='content'>
+                <p>Hi " . htmlspecialchars($name) . ",</p>
+                <p>We received a request to reset your password for your " . APP_NAME . " account.</p>
+                <p>Click the button below to reset your password:</p>
+                <p><a href='{$resetLink}' class='button'>Reset My Password</a></p>
+                <p>Or copy and paste this link into your browser:</p>
+                <p style='word-break: break-all; color: #7C3AED;'>{$resetLink}</p>
+                <div class='warning'>
+                    <strong>⚠️ Important:</strong> This link will expire in 1 hour for your security.
+                </div>
+                <p>If you didn't request this password reset, please ignore this email. Your password will remain unchanged.</p>
+                <p>Best regards,<br>The " . APP_NAME . " Team</p>
+            </div>
+            <div class='footer'>
+                <p>&copy; " . date('Y') . " " . APP_NAME . ". All rights reserved.</p>
+            </div>
+        </div>
+    </body>
+    </html>
+    ";
+    
+    return sendEmail($to, $subject, $message, true);
 }

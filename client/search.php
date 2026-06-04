@@ -7,6 +7,7 @@ $minPrice  = (float)get('min_price');
 $maxPrice  = (float)get('max_price');
 $date      = get('date');
 $keyword   = trim(get('q'));
+$subcategory = get('subcategory');
 $sortBy    = get('sort', 'rating');
 $page      = max(1, (int)get('page', 1));
 
@@ -17,6 +18,16 @@ $params = [];
 if ($category && array_key_exists($category, PROVIDER_CATEGORIES)) {
     $where[] = 'pp.category = ?';
     $params[] = $category;
+}
+// Add subcategory filter only if specifically selected
+if ($category === 'performance_group' && $subcategory && array_key_exists($subcategory, PERFORMANCE_GROUP_SUBCATEGORIES)) {
+    try {
+        db()->update("ALTER TABLE provider_profiles ADD COLUMN IF NOT EXISTS subcategory ENUM('dancers','artists','comedians') NULL AFTER category");
+    } catch (Exception $e) {
+        // Column might already exist, ignore error
+    }
+    $where[] = '(pp.subcategory = ? OR pp.subcategory IS NULL)';
+    $params[] = $subcategory;
 }
 if ($city) {
     $where[] = '(pp.city LIKE ? OR pp.region LIKE ?)';
@@ -35,6 +46,10 @@ if ($date) {
     $where[] = 'pp.id NOT IN (SELECT provider_id FROM provider_availability WHERE avail_date = ? AND is_available = 0)';
     $params[] = $date;
 }
+$hasPackages = get('has_packages');
+if ($hasPackages === '1') {
+    $where[] = 'pp.id IN (SELECT provider_id FROM provider_packages WHERE is_active = 1)';
+}
 
 $whereStr = implode(' AND ', $where);
 $orderBy  = match($sortBy) {
@@ -48,7 +63,9 @@ $total     = db()->count('provider_profiles pp JOIN users u ON u.id = pp.user_id
 $paginData = paginate($total, ITEMS_PER_PAGE, $page, APP_URL . '/client/search.php');
 
 $providers = db()->fetchAll(
-    "SELECT pp.*, u.name, u.avatar FROM provider_profiles pp
+    "SELECT pp.*, u.name, u.avatar,
+            (SELECT COUNT(*) FROM provider_packages WHERE provider_id = pp.id AND is_active = 1) as package_count
+     FROM provider_profiles pp
      JOIN users u ON u.id = pp.user_id
      WHERE {$whereStr}
      ORDER BY {$orderBy}
@@ -72,6 +89,12 @@ require_once __DIR__ . '/../includes/header.php';
         <option value="">All Categories</option>
         <?php foreach (PROVIDER_CATEGORIES as $key => $cat): ?>
         <option value="<?= $key ?>" <?= $category === $key ? 'selected' : '' ?>><?= $cat['icon'] ?> <?= $cat['label'] ?></option>
+        <?php endforeach; ?>
+      </select>
+      <select name="subcategory" class="form-control" style="max-width:170px;">
+        <option value="">All Group Types</option>
+        <?php foreach (PERFORMANCE_GROUP_SUBCATEGORIES as $key => $subcat): ?>
+        <option value="<?= $key ?>" <?= $subcategory === $key ? 'selected' : '' ?>><?= $subcat['icon'] ?> <?= $subcat['label'] ?></option>
         <?php endforeach; ?>
       </select>
       <input type="text" name="q" class="form-control" placeholder="🔍 Search keyword…" value="<?= clean($keyword) ?>">
@@ -112,7 +135,7 @@ require_once __DIR__ . '/../includes/header.php';
       </div>
 
       <div class="filter-group">
-        <h5>Price Range (KSh)</h5>
+        <h5>Price Range (TZS)</h5>
         <div class="price-range">
           <input type="number" name="min_price" class="form-control" placeholder="Min" value="<?= $minPrice ?: '' ?>" form="filterForm" min="0">
           <input type="number" name="max_price" class="form-control" placeholder="Max" value="<?= $maxPrice ?: '' ?>" form="filterForm" min="0">
@@ -122,6 +145,14 @@ require_once __DIR__ . '/../includes/header.php';
       <div class="filter-group">
         <h5>Availability Date</h5>
         <input type="date" name="date" class="form-control" value="<?= clean($date) ?>" form="filterForm" min="<?= date('Y-m-d') ?>">
+      </div>
+
+      <div class="filter-group">
+        <h5>Packages</h5>
+        <div class="filter-option">
+          <input type="checkbox" name="has_packages" id="has_packages" value="1" form="filterForm" <?= $hasPackages === '1' ? 'checked' : '' ?>>
+          <label for="has_packages">Has packages uploaded</label>
+        </div>
       </div>
 
       <div class="filter-group">
@@ -163,13 +194,18 @@ require_once __DIR__ . '/../includes/header.php';
               <?php if ($p['cover_image']): ?>
               <img src="<?= coverUrl($p['cover_image']) ?>" alt="cover" loading="lazy">
               <?php endif; ?>
-              <span class="provider-cat-badge"><?= categoryIcon($p['category']) ?> <?= categoryLabel($p['category']) ?></span>
+              <span class="provider-cat-badge"><?= categoryIcon($p['category'], $p['subcategory'] ?? null) ?> <?= categoryLabel($p['category'], $p['subcategory'] ?? null) ?></span>
               <?php if ($p['is_featured']): ?><span class="featured-badge">⭐ Featured</span><?php endif; ?>
+              <?php if ($p['package_count'] > 0): ?><span class="package-badge">📦 <?= $p['package_count'] ?> Package<?= $p['package_count'] > 1 ? 's' : '' ?></span><?php endif; ?>
+              <?php if ($date): ?>
+              <?php $isAvailable = !db()->fetch("SELECT COUNT(*) as count FROM provider_availability WHERE provider_id = ? AND avail_date = ? AND is_available = 0", [$p['id'], $date])['count']; ?>
+              <?php if ($isAvailable): ?><span class="available-badge">✓ Available</span><?php else: ?><span class="unavailable-badge">✗ Unavailable</span><?php endif; ?>
+              <?php endif; ?>
             </div>
             <div class="provider-card-body">
               <img src="<?= avatarUrl($p['avatar'], $p['name']) ?>" alt="<?= clean($p['name']) ?>" class="provider-card-avatar" loading="lazy">
               <div class="provider-card-name"><?= clean($p['name']) ?></div>
-              <div class="provider-card-location"><i class="fa fa-map-marker-alt"></i> <?= clean($p['city'] ?? 'Kenya') ?></div>
+              <div class="provider-card-location"><i class="fa fa-map-marker-alt"></i> <?= clean($p['city'] ?? 'Tanzania') ?></div>
               <div class="provider-card-rating">
                 <?= renderStars((float)$p['rating']) ?>
                 <strong><?= number_format((float)$p['rating'], 1) ?></strong>
@@ -179,7 +215,6 @@ require_once __DIR__ . '/../includes/header.php';
               <p style="font-size:.83rem;color:var(--muted);margin-bottom:8px;"><?= clean(truncate($p['tagline'], 65)) ?></p>
               <?php endif; ?>
               <div class="provider-card-footer">
-                <div class="provider-card-price">From <strong><?= $p['base_rate'] ? money((float)$p['base_rate']) : 'Negotiable' ?></strong></div>
                 <span class="btn btn-outline btn-sm">View →</span>
               </div>
             </div>

@@ -99,11 +99,11 @@ require_once __DIR__ . '/../includes/header.php';
 <div style="display:flex;gap:16px;margin-bottom:20px;flex-wrap:wrap;">
   <div style="display:flex;align-items:center;gap:8px;font-size:.85rem;"><div style="width:16px;height:16px;border-radius:3px;background:#D1FAE5;"></div> Available</div>
   <div style="display:flex;align-items:center;gap:8px;font-size:.85rem;"><div style="width:16px;height:16px;border-radius:3px;background:#F3F4F6;border:1px solid #E5E7EB;"></div> Not Set</div>
-  <div style="display:flex;align-items:center;gap:8px;font-size:.85rem;"><div style="width:16px;height:16px;border-radius:3px;background:#F3F4F6;opacity:.6;"></div> Blocked</div>
+  <div style="display:flex;align-items:center;gap:8px;font-size:.85rem;"><div style="width:16px;height:16px;border-radius:3px;background:#EDE9FE;"></div> Blocked</div>
   <div style="display:flex;align-items:center;gap:8px;font-size:.85rem;"><div style="width:16px;height:16px;border-radius:3px;background:#FEE2E2;"></div> Booked</div>
 </div>
 
-<input type="hidden" id="csrf_token" value="<?= csrfToken() ?>">
+<input type="hidden" id="csrf_token" value="<?= csrfToken() ?>" data-api-url="<?= APP_URL ?>/api/availability.php">
 
 <div style="display:grid;grid-template-columns:1fr 300px;gap:24px;" class="avail-grid">
   <!-- Calendar -->
@@ -119,14 +119,20 @@ require_once __DIR__ . '/../includes/header.php';
         <div class="calendar-day-name"><?= $d ?></div>
         <?php endforeach; ?>
       </div>
+      <div id="availabilityPicker" class="availability-picker" style="display:none;">
+        <div class="availability-picker-title">Set status for <span id="availabilityPickerDate"></span></div>
+        <button type="button" data-status="available"><span style="background:#D1FAE5;"></span> Available</button>
+        <button type="button" data-status="not_set"><span style="background:#F3F4F6;border:1px solid #E5E7EB;"></span> Not Set</button>
+        <button type="button" data-status="booked"><span style="background:#FEE2E2;"></span> Booked</button>
+        <button type="button" data-status="blocked"><span style="background:#EDE9FE;"></span> Blocked</button>
+      </div>
     </div>
 
     <div class="card mt-16" style="padding:16px;font-size:.85rem;color:var(--muted);">
-      <strong>💡 Tip:</strong> Click any date to toggle between available and blocked. Dates with confirmed bookings are shown in red and cannot be changed here.
+      <strong>💡 Tip:</strong> Click a date, then choose Available, Not Set, Booked, or Blocked. Booked dates are set automatically by client bookings.
     </div>
   </div>
 
-  <!-- Bulk block -->
   <div>
     <div class="card mb-16">
       <div class="card-header"><h4>Block Date Range</h4></div>
@@ -186,6 +192,75 @@ require_once __DIR__ . '/../includes/header.php';
 
 <style>
 @media(max-width:768px){ .avail-grid{ grid-template-columns:1fr !important; } }
+.calendar-wrap{ position:relative; }
+.availability-picker{ position:absolute; z-index:20; background:#fff; border:1px solid var(--border); border-radius:var(--radius-sm); box-shadow:var(--shadow-lg); padding:10px; min-width:180px; }
+.availability-picker-title{ font-size:.78rem; color:var(--muted); margin-bottom:8px; font-weight:600; }
+.availability-picker button{ width:100%; border:0; background:transparent; display:flex; align-items:center; gap:8px; padding:8px; border-radius:var(--radius-xs); cursor:pointer; font-weight:600; font-size:.85rem; text-align:left; }
+.availability-picker button:hover{ background:var(--light); }
+.availability-picker span{ width:14px; height:14px; border-radius:3px; display:inline-block; }
 </style>
+
+<?php $extraScript = <<<'HTML'
+<script>
+(function () {
+  const picker = document.getElementById('availabilityPicker');
+  const pickerDate = document.getElementById('availabilityPickerDate');
+  const csrfToken = document.getElementById('csrf_token');
+  let selectedCell = null;
+
+  function applyStatusClass(cell, status) {
+    cell.dataset.status = status;
+    cell.classList.toggle('available', status === 'available');
+    cell.classList.toggle('unavailable', status === 'blocked');
+    cell.classList.toggle('booked', status === 'booked');
+  }
+
+  document.addEventListener('click', function (event) {
+    const cell = event.target.closest('.calendar-cell[data-date]');
+    if (!cell || cell.classList.contains('other-month')) return;
+    selectedCell = cell;
+    if (pickerDate) pickerDate.textContent = cell.dataset.date;
+    if (picker) {
+      picker.style.display = 'block';
+      picker.style.left = cell.offsetLeft + 'px';
+      picker.style.top = (cell.offsetTop + cell.offsetHeight + 6) + 'px';
+    }
+  });
+
+  document.addEventListener('click', async function (event) {
+    const button = event.target.closest('#availabilityPicker button[data-status]');
+    if (!button || !selectedCell) return;
+    event.stopPropagation();
+    const status = button.dataset.status;
+    if (status === 'booked') {
+      alert('Booked status is set automatically when a client has a pending or confirmed booking.');
+      if (picker) picker.style.display = 'none';
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('date', selectedCell.dataset.date);
+    formData.append('status', status);
+    formData.append('csrf_token', csrfToken ? csrfToken.value : '');
+
+    try {
+      const response = await fetch(csrfToken ? csrfToken.dataset.apiUrl : 'api/availability.php', {
+        method: 'POST',
+        body: formData
+      });
+      const data = await response.json();
+      if (data.success) {
+        applyStatusClass(selectedCell, data.status);
+        if (picker) picker.style.display = 'none';
+      } else {
+        alert(data.message || 'Could not update availability.');
+      }
+    } catch (error) {
+      alert('Network error. Please try again.');
+    }
+  });
+})();
+</script>
+HTML; ?>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

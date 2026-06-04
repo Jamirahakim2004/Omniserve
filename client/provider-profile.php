@@ -68,7 +68,7 @@ require_once __DIR__ . '/../includes/header.php';
         <div class="profile-main-info">
           <h1><?= clean($provider['name']) ?></h1>
           <div class="profile-meta">
-            <span><i class="fa fa-tag"></i> <?= categoryIcon($provider['category']) ?> <?= categoryLabel($provider['category']) ?></span>
+            <span><i class="fa fa-tag"></i> <?= categoryIcon($provider['category'], $provider['subcategory'] ?? null) ?> <?= categoryLabel($provider['category'], $provider['subcategory'] ?? null) ?></span>
             <?php if ($provider['city']): ?>
             <span><i class="fa fa-map-marker-alt"></i> <?= clean($provider['city']) ?><?= $provider['region'] ? ', ' . clean($provider['region']) : '' ?></span>
             <?php endif; ?>
@@ -285,31 +285,12 @@ require_once __DIR__ . '/../includes/header.php';
 
     <!-- Sidebar -->
     <div>
-      <!-- Pricing card -->
-      <div class="card mb-16">
-        <div class="card-body">
-          <h4 style="margin-bottom:4px;">Pricing</h4>
-          <?php if ($provider['base_rate']): ?>
-          <div style="font-size:1.8rem;font-weight:800;color:var(--primary);margin-bottom:4px;"><?= money((float)$provider['base_rate']) ?></div>
-          <div style="font-size:.85rem;color:var(--muted);margin-bottom:16px;">Starting price per <?= $provider['rate_type'] === 'hourly' ? 'hour' : 'event' ?></div>
-          <?php else: ?>
-          <div style="font-size:1.1rem;color:var(--muted);margin-bottom:16px;">Custom pricing — contact for quote</div>
-          <?php endif; ?>
-          <?php if (isLoggedIn() && isClient()): ?>
-          <a href="<?= APP_URL ?>/client/booking-request.php?provider_id=<?= $id ?>" class="btn btn-primary btn-block btn-lg"><i class="fa fa-calendar-plus"></i> Book Now</a>
-          <a href="<?= APP_URL ?>/client/messages.php?provider_id=<?= $id ?>" class="btn btn-ghost btn-block mt-8"><i class="fa fa-comment"></i> Send Message</a>
-          <?php elseif (!isLoggedIn()): ?>
-          <a href="<?= APP_URL ?>/auth/login.php" class="btn btn-primary btn-block btn-lg">Login to Book</a>
-          <?php endif; ?>
-        </div>
-      </div>
-
       <!-- Details card -->
       <div class="card mb-16">
         <div class="card-header"><h4>Quick Info</h4></div>
         <div class="card-body">
           <div style="display:grid;gap:12px;">
-            <div style="display:flex;gap:10px;"><i class="fa fa-tag" style="color:var(--primary);width:18px;"></i><div><div style="font-size:.78rem;color:var(--muted);">Category</div><div style="font-weight:600;"><?= categoryLabel($provider['category']) ?></div></div></div>
+            <div style="display:flex;gap:10px;"><i class="fa fa-tag" style="color:var(--primary);width:18px;"></i><div><div style="font-size:.78rem;color:var(--muted);">Category</div><div style="font-weight:600;"><?= categoryLabel($provider['category'], $provider['subcategory'] ?? null) ?></div></div></div>
             <?php if ($provider['city']): ?><div style="display:flex;gap:10px;"><i class="fa fa-map-marker-alt" style="color:var(--primary);width:18px;"></i><div><div style="font-size:.78rem;color:var(--muted);">Location</div><div style="font-weight:600;"><?= clean($provider['city']) ?></div></div></div><?php endif; ?>
             <?php if ($provider['experience_years']): ?><div style="display:flex;gap:10px;"><i class="fa fa-briefcase" style="color:var(--primary);width:18px;"></i><div><div style="font-size:.78rem;color:var(--muted);">Experience</div><div style="font-weight:600;"><?= $provider['experience_years'] ?> years</div></div></div><?php endif; ?>
             <div style="display:flex;gap:10px;"><i class="fa fa-check-circle" style="color:var(--success);width:18px;"></i><div><div style="font-size:.78rem;color:var(--muted);">Events Done</div><div style="font-weight:600;"><?= $provider['total_bookings'] ?></div></div></div>

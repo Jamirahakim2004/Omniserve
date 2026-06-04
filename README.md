@@ -20,6 +20,7 @@
 ## ✨ Features
 
 ### For Clients
+
 - Search and discover entertainment providers by category, city, price and date
 - View detailed provider profiles with media galleries and packages
 - Submit booking requests with event details
@@ -29,6 +30,7 @@
 - Manage profile and account settings
 
 ### For Providers
+
 - Create a rich professional profile with bio, specializations, media gallery
 - Manage service packages with custom pricing
 - Accept or decline booking requests
@@ -38,6 +40,7 @@
 - Real-time messaging with clients
 
 ### For Admins
+
 - Full platform dashboard with charts and KPIs
 - User management (suspend, activate, delete)
 - Provider approval workflow
@@ -49,15 +52,15 @@
 
 ## 🛠 Tech Stack
 
-| Layer       | Technology                                 |
-|-------------|---------------------------------------------|
-| Backend     | PHP 8.0+ (procedural + PDO)                |
-| Database    | MySQL 8.0+ / MariaDB 10.6+                 |
-| Frontend    | HTML5, CSS3 (custom design system), Vanilla JS |
-| Icons       | Font Awesome 6.5                           |
-| Charts      | Chart.js 4.4                               |
-| Fonts       | Google Fonts — Inter                       |
-| Payments    | M-Pesa (Safaricom Daraja API — configurable) |
+| Layer    | Technology                                     |
+| -------- | ---------------------------------------------- |
+| Backend  | PHP 8.0+ (procedural + PDO)                    |
+| Database | MySQL 8.0+ / MariaDB 10.6+                     |
+| Frontend | HTML5, CSS3 (custom design system), Vanilla JS |
+| Icons    | Font Awesome 6.5                               |
+| Charts   | Chart.js 4.4                                   |
+| Fonts    | Google Fonts — Inter                           |
+| Payments | M-Pesa (Safaricom Daraja API — configurable)   |
 
 ---
 
@@ -132,14 +135,14 @@ jamila/
 
 ### Requirements
 
-| Requirement       | Minimum Version |
-|-------------------|-----------------|
-| PHP               | 8.0             |
-| MySQL / MariaDB   | 8.0 / 10.6      |
-| PDO + PDO_MySQL   | enabled         |
-| GD extension      | enabled         |
-| fileinfo extension| enabled         |
-| mbstring          | enabled         |
+| Requirement        | Minimum Version |
+| ------------------ | --------------- |
+| PHP                | 8.0             |
+| MySQL / MariaDB    | 8.0 / 10.6      |
+| PDO + PDO_MySQL    | enabled         |
+| GD extension       | enabled         |
+| fileinfo extension | enabled         |
+| mbstring           | enabled         |
 
 ### Quick Install (Wizard)
 
@@ -184,20 +187,21 @@ define('DB_PASS', 'your_db_password');
 // Platform
 define('COMMISSION_RATE', 0.10); // 10% platform commission
 define('CURRENCY',        'KES');
-define('TIMEZONE',        'Africa/Nairobi');
+define('TIMEZONE',        'Africa/Dar_es_Salaam');
 ```
 
 ---
 
 ## 👥 User Roles
 
-| Role     | Access                                                |
-|----------|-------------------------------------------------------|
-| `client` | Search, book, message providers, leave reviews        |
-| `provider`| Manage profile, accept bookings, set availability    |
-| `admin`  | Full platform management, approvals, reports          |
+| Role       | Access                                            |
+| ---------- | ------------------------------------------------- |
+| `client`   | Search, book, message providers, leave reviews    |
+| `provider` | Manage profile, accept bookings, set availability |
+| `admin`    | Full platform management, approvals, reports      |
 
 ### Default Admin URL
+
 ```
 /admin/dashboard.php
 ```
@@ -209,11 +213,13 @@ define('TIMEZONE',        'Africa/Nairobi');
 All endpoints return JSON. Authentication via session cookie.
 
 ### Search Providers
+
 ```
-GET /api/search.php?q=MC&city=Nairobi&category=mc&date=2025-12-25&sort=rating
+GET /api/search.php?q=MC&city=Dar es Salaam&category=mc&date=2025-12-25&sort=rating
 ```
 
 ### Notifications
+
 ```
 GET /api/notifications.php?action=list&limit=15
 GET /api/notifications.php?action=mark_read&id=42
@@ -221,12 +227,14 @@ GET /api/notifications.php?action=count
 ```
 
 ### Messages
+
 ```
 GET  /api/messages.php?action=list&booking_id=10&since=2025-01-01T12:00:00
 POST /api/messages.php  body: { booking_id, message }
 ```
 
 ### Bookings
+
 ```
 GET  /api/bookings.php?action=list&status=pending
 GET  /api/bookings.php?action=get&id=5
@@ -234,6 +242,7 @@ POST /api/bookings.php  body: { action: "cancel", booking_id: 5, reason: "" }
 ```
 
 ### Reviews
+
 ```
 GET  /api/reviews.php?provider_id=3&page=1
 POST /api/reviews.php  body: { booking_id, overall_rating, comment }
@@ -241,6 +250,7 @@ PUT  /api/reviews.php  body: { review_id, response }
 ```
 
 ### File Upload
+
 ```
 POST /api/upload.php  multipart: file, type (avatar|cover|media), title
 ```
@@ -263,6 +273,7 @@ POST /api/upload.php  multipart: file, type (avatar|cover|media), title
 ## 📱 Responsive Design
 
 The platform is fully responsive with breakpoints at:
+
 - **Mobile**: < 640px
 - **Tablet**: 640px – 1024px
 - **Desktop**: > 1024px
@@ -275,4 +286,4 @@ MIT License — © 2025 Jamila Platform
 
 ---
 
-*Built with ❤️ for the East African entertainment industry*
+_Built with ❤️ for the East African entertainment industry_

@@ -15,6 +15,9 @@ $stats = [
     'pending_book'    => db()->count('bookings', "status = 'pending'"),
     'confirmed_book'  => db()->count('bookings', "status = 'confirmed'"),
     'completed_book'  => db()->count('bookings', "status = 'completed'"),
+    'total_appointments' => db()->count('consultation_appointments', '1=1'),
+    'pending_appointments' => db()->count('consultation_appointments', "status = 'pending'"),
+    'confirmed_appointments' => db()->count('consultation_appointments', "status = 'confirmed'"),
     'total_revenue'   => db()->fetch("SELECT SUM(amount) AS s FROM payments WHERE status = 'completed'")['s'] ?? 0,
 ];
 
@@ -26,6 +29,17 @@ $recentBookings = db()->fetchAll(
      JOIN provider_profiles pp ON pp.id = b.provider_id
      JOIN users pu ON pu.id = pp.user_id
      ORDER BY b.created_at DESC LIMIT 8"
+);
+
+// Recent consultation appointments
+$recentAppointments = db()->fetchAll(
+    "SELECT ca.*, b.event_title, uc.name AS client_name, up.name AS provider_name
+     FROM consultation_appointments ca
+     JOIN bookings b ON b.id = ca.booking_id
+     JOIN users uc ON uc.id = ca.client_id
+     JOIN provider_profiles pp ON pp.id = ca.provider_id
+     JOIN users up ON up.id = pp.user_id
+     ORDER BY ca.created_at DESC LIMIT 8"
 );
 
 // Pending providers
@@ -71,6 +85,7 @@ require_once __DIR__ . '/../includes/header.php';
   <div class="stat-card"><div class="stat-card-icon blue"><i class="fa fa-user-tie"></i></div><div><div class="stat-val"><?= number_format($stats['total_clients']) ?></div><div class="stat-label">Clients</div></div></div>
   <div class="stat-card"><div class="stat-card-icon amber"><i class="fa fa-star"></i></div><div><div class="stat-val"><?= number_format($stats['total_providers']) ?></div><div class="stat-label">Providers</div></div></div>
   <div class="stat-card"><div class="stat-card-icon green"><i class="fa fa-calendar-check"></i></div><div><div class="stat-val"><?= number_format($stats['total_bookings']) ?></div><div class="stat-label">Total Bookings</div></div></div>
+  <div class="stat-card"><div class="stat-card-icon indigo"><i class="fa fa-calendar-alt"></i></div><div><div class="stat-val"><?= number_format($stats['total_appointments']) ?></div><div class="stat-label">Consultations</div></div></div>
   <div class="stat-card"><div class="stat-card-icon green"><i class="fa fa-dollar-sign"></i></div><div><div class="stat-val"><?= money((float)$stats['total_revenue']) ?></div><div class="stat-label">Platform Revenue</div></div></div>
 </div>
 
@@ -117,31 +132,25 @@ require_once __DIR__ . '/../includes/header.php';
     </div>
   </div>
 
-  <!-- Pending Provider Approvals -->
+  <!-- Recent Consultation Appointments -->
   <div class="card">
-    <div class="card-header">
-      <h4>Pending Approvals <span class="badge badge-warning"><?= $stats['pending_prov'] ?></span></h4>
-      <a href="<?= APP_URL ?>/admin/providers.php?status=pending" class="btn btn-ghost btn-sm">View All</a>
+    <div class="card-header"><h4>Consultation Appointments</h4><a href="<?= APP_URL ?>/admin/appointments.php" class="btn btn-ghost btn-sm">View All</a></div>
+    <div class="table-wrapper">
+      <table>
+        <thead><tr><th>Event</th><th>Client</th><th>Provider</th><th>Date</th><th>Status</th></tr></thead>
+        <tbody>
+        <?php foreach ($recentAppointments as $a): ?>
+        <tr>
+          <td style="font-size:.8rem;max-width:150px;overflow:hidden;text-overflow:ellipsis;"><?= clean($a['event_title']) ?></td>
+          <td style="font-size:.85rem;"><?= clean($a['client_name']) ?></td>
+          <td style="font-size:.85rem;"><?= clean($a['provider_name']) ?></td>
+          <td style="font-size:.8rem;"><?= dateHuman($a['appointment_date']) ?></td>
+          <td><?= statusBadge($a['status']) ?></td>
+        </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table>
     </div>
-    <?php if (empty($pendingProviders)): ?>
-    <div class="empty-state" style="padding:24px;"><i class="fa fa-check-circle" style="color:var(--success);"></i><p>All providers have been reviewed!</p></div>
-    <?php else: ?>
-    <div class="card-body" style="padding:0;">
-      <?php foreach ($pendingProviders as $p): ?>
-      <div style="display:flex;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border);align-items:center;">
-        <img src="<?= avatarUrl($p['avatar'],$p['name']) ?>" style="width:40px;height:40px;border-radius:50%;object-fit:cover;">
-        <div style="flex:1;min-width:0;">
-          <div style="font-weight:600;font-size:.88rem;"><?= clean($p['name']) ?></div>
-          <div style="font-size:.78rem;color:var(--muted);"><?= categoryIcon($p['category']) ?> <?= categoryLabel($p['category']) ?> · <?= clean($p['email']) ?></div>
-        </div>
-        <div style="display:flex;gap:6px;">
-          <a href="<?= APP_URL ?>/admin/providers.php?action=approve&id=<?= $p['id'] ?>&csrf=<?= csrfToken() ?>" class="btn btn-success btn-sm" onclick="return confirm('Approve this provider?')"><i class="fa fa-check"></i></a>
-          <a href="<?= APP_URL ?>/admin/providers.php?id=<?= $p['id'] ?>" class="btn btn-ghost btn-sm">View</a>
-        </div>
-      </div>
-      <?php endforeach; ?>
-    </div>
-    <?php endif; ?>
   </div>
 </div>
 

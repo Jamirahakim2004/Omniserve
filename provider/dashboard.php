@@ -18,7 +18,7 @@ $unreadMessages   = unreadMessageCount($userId);
 // Total earnings
 $earnings = db()->fetch(
     "SELECT SUM(p.amount) AS total FROM payments p JOIN bookings b ON b.id = p.booking_id
-     WHERE b.provider_id = ? AND p.status = 'completed'",
+     WHERE b.provider_id = ? AND b.status = 'completed' AND p.status = 'completed' AND p.payment_type = 'full'",
     [$pid]
 );
 $totalEarned = (float)($earnings['total'] ?? 0);
@@ -46,11 +46,14 @@ $upcoming = db()->fetchAll(
 // Recent reviews
 $recentReviews = db()->fetchAll(
     "SELECT r.*, u.name AS client_name, u.avatar AS client_avatar
-     FROM reviews r JOIN users u ON u.id = r.client_id
-     WHERE r.provider_id = ? AND r.is_approved = 1
+     FROM reviews r JOIN bookings b ON b.id = r.booking_id
+     JOIN users u ON u.id = r.client_id
+     WHERE b.provider_id = ?
      ORDER BY r.created_at DESC LIMIT 3",
     [$pid]
 );
+
+$packages = db()->fetchAll('SELECT * FROM provider_packages WHERE provider_id = ? AND is_active = 1 ORDER BY price LIMIT 4', [$pid]);
 
 $isDashboard = true;
 $pageTitle   = 'Provider Dashboard';
@@ -97,25 +100,6 @@ require_once __DIR__ . '/../includes/header.php';
     <div class="stat-card-icon blue"><i class="fa fa-star"></i></div>
     <div><div class="stat-val"><?= number_format((float)$profile['rating'], 1) ?></div><div class="stat-label">Rating (<?= $profile['total_reviews'] ?> reviews)</div></div>
   </div>
-</div>
-
-<!-- Quick Actions -->
-<div class="quick-actions mb-24">
-  <a href="<?= APP_URL ?>/provider/bookings.php?status=pending" class="quick-action">
-    <i class="fa fa-bell"></i><span>Requests <?= $pendingRequests > 0 ? "($pendingRequests)" : '' ?></span>
-  </a>
-  <a href="<?= APP_URL ?>/provider/messages.php" class="quick-action">
-    <i class="fa fa-comments"></i><span>Messages <?= $unreadMessages > 0 ? "($unreadMessages)" : '' ?></span>
-  </a>
-  <a href="<?= APP_URL ?>/provider/availability.php" class="quick-action">
-    <i class="fa fa-calendar-check"></i><span>Availability</span>
-  </a>
-  <a href="<?= APP_URL ?>/provider/earnings.php" class="quick-action">
-    <i class="fa fa-chart-line"></i><span>Earnings</span>
-  </a>
-  <a href="<?= APP_URL ?>/provider/profile-setup.php" class="quick-action">
-    <i class="fa fa-user-edit"></i><span>Edit Profile</span>
-  </a>
 </div>
 
 <div style="display:grid;grid-template-columns:1fr 340px;gap:24px;" class="prov-dash-grid">
@@ -177,39 +161,6 @@ require_once __DIR__ . '/../includes/header.php';
 
   <!-- Right column -->
   <div>
-    <!-- Profile completion -->
-    <div class="card mb-16">
-      <div class="card-header"><h4>Profile Completion</h4></div>
-      <div class="card-body">
-        <?php
-        $fields = [
-            'Bio'           => !empty($profile['bio']),
-            'Tagline'       => !empty($profile['tagline']),
-            'City'          => !empty($profile['city']),
-            'Base Rate'     => !empty($profile['base_rate']),
-            'Profile Photo' => !empty($user['avatar']),
-            'Cover Image'   => !empty($profile['cover_image']),
-        ];
-        $done    = count(array_filter($fields));
-        $total_f = count($fields);
-        $pct     = round($done / $total_f * 100);
-        ?>
-        <div style="margin-bottom:10px;font-size:.88rem;font-weight:600;"><?= $pct ?>% complete</div>
-        <div style="height:8px;background:var(--border);border-radius:4px;overflow:hidden;margin-bottom:14px;">
-          <div style="height:100%;background:var(--primary);border-radius:4px;width:<?= $pct ?>%;transition:width .4s;"></div>
-        </div>
-        <?php foreach ($fields as $label => $done_f): ?>
-        <div style="display:flex;align-items:center;gap:8px;font-size:.83rem;margin-bottom:6px;">
-          <i class="fa fa-<?= $done_f ? 'check-circle' : 'circle' ?>" style="color:<?= $done_f ? 'var(--success)' : 'var(--border-dark)' ?>;"></i>
-          <?= $label ?>
-        </div>
-        <?php endforeach; ?>
-        <?php if ($pct < 100): ?>
-        <a href="<?= APP_URL ?>/provider/profile-setup.php" class="btn btn-outline btn-sm btn-block mt-8">Complete Profile</a>
-        <?php endif; ?>
-      </div>
-    </div>
-
     <!-- Recent Reviews -->
     <div class="card">
       <div class="card-header"><h4>⭐ Recent Reviews</h4></div>

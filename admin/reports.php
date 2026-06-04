@@ -214,9 +214,9 @@ new Chart(document.getElementById('revenueChart'), {
   type: 'line',
   data: {
     labels: <?= json_encode(array_map(fn($r) => date('d M', strtotime($r['day'])), $dailyRevenue)) ?>,
-    datasets: [{ label: 'Revenue (KSh)', data: <?= json_encode(array_column($dailyRevenue,'amount')) ?>, borderColor: '#10B981', backgroundColor: 'rgba(16,185,129,.1)', tension: 0.4, fill: true }]
+    datasets: [{ label: 'Revenue (TZS)', data: <?= json_encode(array_column($dailyRevenue,'amount')) ?>, borderColor: '#10B981', backgroundColor: 'rgba(16,185,129,.1)', tension: 0.4, fill: true }]
   },
-  options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { callback: v => 'KSh '+v.toLocaleString() } } } }
+  options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { callback: v => 'TZS '+v.toLocaleString() } } } }
 });
 </script>
 <?php endif; ?>

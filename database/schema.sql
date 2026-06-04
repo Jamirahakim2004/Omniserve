@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS provider_profiles (
     experience_years SMALLINT UNSIGNED DEFAULT 0,
     city             VARCHAR(100),
     region           VARCHAR(100),
-    country          VARCHAR(100) DEFAULT 'Kenya',
+    country          VARCHAR(100) DEFAULT 'Tanzania',
     latitude         DECIMAL(10,7),
     longitude        DECIMAL(10,7),
     base_rate        DECIMAL(10,2),
@@ -202,6 +202,37 @@ CREATE TABLE IF NOT EXISTS payments (
 ) ENGINE=InnoDB;
 
 -- ─────────────────────────────────────────────
+-- CONSULTATION APPOINTMENTS
+-- ─────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS consultation_appointments (
+    id                  INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    booking_id          INT UNSIGNED NOT NULL,
+    client_id           INT UNSIGNED NOT NULL,
+    provider_id         INT UNSIGNED NOT NULL,
+    appointment_date    DATE NOT NULL,
+    appointment_time    TIME NOT NULL,
+    appointment_type    ENUM('physical','phone','video') DEFAULT 'physical',
+    duration_minutes    SMALLINT UNSIGNED DEFAULT 30,
+    location            VARCHAR(500),
+    meeting_link        VARCHAR(500),
+    phone_number        VARCHAR(25),
+    status              ENUM('pending','confirmed','cancelled','completed') DEFAULT 'pending',
+    notes               TEXT,
+    client_confirmed    TINYINT(1) DEFAULT 0,
+    provider_confirmed  TINYINT(1) DEFAULT 0,
+    created_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (booking_id)  REFERENCES bookings(id) ON DELETE CASCADE,
+    FOREIGN KEY (client_id)   REFERENCES users(id),
+    FOREIGN KEY (provider_id) REFERENCES provider_profiles(id),
+    INDEX idx_booking   (booking_id),
+    INDEX idx_provider  (provider_id),
+    INDEX idx_client    (client_id),
+    INDEX idx_status    (status),
+    INDEX idx_date      (appointment_date)
+) ENGINE=InnoDB;
+
+-- ─────────────────────────────────────────────
 -- NOTIFICATIONS
 -- ─────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS notifications (
@@ -248,3 +279,6 @@ ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value);
 INSERT INTO users (name, email, password, role, is_verified, is_active) VALUES
 ('Admin', 'admin@jamila.co', '$2y$12$YourHashHere', 'admin', 1, 1)
 ON DUPLICATE KEY UPDATE role = 'admin';
+
+
+

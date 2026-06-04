@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../mailer.php';
 startSession();
 
 if (isLoggedIn()) redirect(APP_URL . '/' . userRole() . '/dashboard.php');
@@ -23,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!filter_var($values['email'], FILTER_VALIDATE_EMAIL)) $errors[] = 'Valid email address required.';
     if (strlen($values['password']) < 8) $errors[] = 'Password must be at least 8 characters.';
     if ($values['password'] !== $values['password_confirm']) $errors[] = 'Passwords do not match.';
-    if (db()->fetch('SELECT id FROM users WHERE email = ?', [$values['email']])) $errors[] = 'Email already registered.';
+    if (db()->fetch('SELECT id FROM users WHERE LOWER(email) = LOWER(?)', [$values['email']])) $errors[] = 'Email already registered.';
 
     if (empty($errors)) {
         $hash   = password_hash($values['password'], PASSWORD_BCRYPT, ['cost' => 12]);
@@ -35,15 +36,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($values['role'] === 'provider') {
             $cat = post('category');
             if (!array_key_exists($cat, PROVIDER_CATEGORIES)) $cat = 'mc';
+            $subcategory = $cat === 'performance_group' && array_key_exists(post('subcategory'), PERFORMANCE_GROUP_SUBCATEGORIES) ? post('subcategory') : null;
+            $isApproved = setting('require_approval', '1') === '1' ? 0 : 1;
+            db()->update("ALTER TABLE provider_profiles ADD COLUMN IF NOT EXISTS subcategory ENUM('dancers','artists','comedians') NULL AFTER category");
             db()->insert(
-                'INSERT INTO provider_profiles (user_id, category, city) VALUES (?,?,?)',
-                [$userId, $cat, trim(post('city'))]
+                'INSERT INTO provider_profiles (user_id, category, subcategory, city, is_approved) VALUES (?,?,?,?,?)',
+                [$userId, $cat, $subcategory, trim(post('city')), $isApproved]
             );
         }
 
         // Auto-login
         $user = db()->fetch('SELECT * FROM users WHERE id = ?', [$userId]);
         loginUser($user);
+
+        // Send welcome email (use PHPMailer implementation)
+        $sent = sendWelcomeEmailPHPMailer($values['email'], $values['name'], $values['role']);
+        if (!$sent) {
+          error_log('Welcome email failed to send to: ' . $values['email']);
+        }
 
         flash('success', 'Welcome to ' . APP_NAME . '! Your account has been created.');
 
@@ -150,9 +160,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           <div class="form-row">
             <div class="form-group">
               <label class="form-label">Entertainment Category <span class="req">*</span></label>
-              <select name="category" class="form-control">
+              <select name="category" id="registerCategorySelect" class="form-control">
                 <?php foreach (PROVIDER_CATEGORIES as $key => $cat): ?>
                 <option value="<?= $key ?>"><?= $cat['icon'] ?> <?= $cat['label'] ?></option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+            <div class="form-group" id="registerSubcategoryGroup" style="display:none;">
+              <label class="form-label">Performance Group Type</label>
+              <select name="subcategory" class="form-control">
+                <option value="">Select type</option>
+                <?php foreach (PERFORMANCE_GROUP_SUBCATEGORIES as $key => $subcat): ?>
+                <option value="<?= $key ?>"><?= $subcat['icon'] ?> <?= $subcat['label'] ?></option>
                 <?php endforeach; ?>
               </select>
             </div>
@@ -160,7 +179,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
               <label class="form-label">City / Location</label>
               <div class="input-group">
                 <i class="fa fa-map-marker-alt input-group-icon"></i>
-                <input type="text" name="city" class="form-control" placeholder="Nairobi, Mombasa…">
+                <input type="text" name="city" class="form-control" placeholder="Dar es Salaam, Arusha…">
               </div>
             </div>
           </div>
@@ -206,6 +225,10 @@ function setRole(role) {
   document.getElementById('providerFields').style.display = role === 'provider' ? 'block' : 'none';
   document.querySelectorAll('.role-option').forEach(o => o.classList.toggle('selected', o.dataset.role === role));
 }
+document.getElementById('registerCategorySelect')?.addEventListener('change', function () {
+  const group = document.getElementById('registerSubcategoryGroup');
+  if (group) group.style.display = this.value === 'performance_group' ? '' : 'none';
+});
 </script>
 </body>
 </html>

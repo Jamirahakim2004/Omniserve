@@ -1,0 +1,20 @@
+{
+  "name": "jamila",
+  "version": "1.0.0",
+  "description": "> Connect clients with top-rated MCs, DJs, and performance groups across East Africa.",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/spotlynk/Jamila.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/spotlynk/Jamila/issues"
+  },
+  "homepage": "https://github.com/spotlynk/Jamila#readme"
+}

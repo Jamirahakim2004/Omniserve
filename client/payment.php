@@ -22,6 +22,8 @@ $existingPay = db()->fetch(
 );
 
 $errors = [];
+$fullAmt    = (float)$booking['agreed_price'];
+$remaining  = $existingPay ? max(0, $fullAmt - (float)$existingPay['amount']) : $fullAmt;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrf();
@@ -32,9 +34,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $allowedMethods = ['mobile_money', 'card', 'bank_transfer'];
     if (!in_array($method, $allowedMethods)) $errors[] = 'Please select a payment method.';
     if ($amount <= 0) $errors[] = 'Invalid payment amount.';
-    if ($type === 'deposit' && $booking['deposit_amount'] && $amount < (float)$booking['deposit_amount']) {
-        $errors[] = 'Minimum deposit is ' . money((float)$booking['deposit_amount']) . '.';
-    }
 
     if (empty($errors)) {
         // Simulate payment (in production: integrate M-Pesa/Stripe/etc.)
@@ -64,10 +63,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect(APP_URL . '/client/booking-detail.php?id=' . $bookingId);
     }
 }
-
-$depositAmt = (float)($booking['deposit_amount'] ?? ($booking['agreed_price'] * 0.3));
-$fullAmt    = (float)$booking['agreed_price'];
-$remaining  = $existingPay ? max(0, $fullAmt - (float)$existingPay['amount']) : $fullAmt;
 
 $isDashboard = false;
 $pageTitle   = 'Pay for Booking';
@@ -99,21 +94,11 @@ require_once __DIR__ . '/../includes/header.php';
           <!-- Payment type -->
           <div class="form-group">
             <label class="form-label">Payment Type</label>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-              <?php if (!$existingPay): ?>
-              <label style="border:2px solid var(--border);border-radius:var(--radius-sm);padding:14px;cursor:pointer;display:flex;gap:10px;align-items:center;" onclick="document.getElementById('pay_deposit').checked=true;setAmount(<?= $depositAmt ?>);this.parentElement.querySelectorAll('label').forEach(l=>l.style.borderColor='var(--border)');this.style.borderColor='var(--primary)';">
-                <input type="radio" name="payment_type" id="pay_deposit" value="deposit" checked style="display:none;">
-                <div>
-                  <div style="font-weight:700;">Deposit</div>
-                  <div style="font-size:.82rem;color:var(--muted);">Min <?= money($depositAmt) ?></div>
-                </div>
-              </label>
-              <?php endif; ?>
-              <label style="border:2px solid var(--border);border-radius:var(--radius-sm);padding:14px;cursor:pointer;display:flex;gap:10px;align-items:center;" onclick="document.getElementById('pay_full').checked=true;setAmount(<?= $remaining ?>);this.parentElement.querySelectorAll('label').forEach(l=>l.style.borderColor='var(--border)');this.style.borderColor='var(--primary)';">
-                <input type="radio" name="payment_type" id="pay_full" value="full" style="display:none;">
+            <div style="display:grid;grid-template-columns:1fr;gap:12px;">
+              <label style="border:2px solid var(--primary);border-radius:var(--radius-sm);padding:14px;cursor:pointer;display:flex;gap:10px;align-items:center;">
+                <input type="radio" name="payment_type" value="full" checked style="display:none;">
                 <div>
                   <div style="font-weight:700;">Full Payment</div>
-                  <div style="font-size:.82rem;color:var(--muted);"><?= money($remaining) ?></div>
                 </div>
               </label>
             </div>
@@ -121,10 +106,10 @@ require_once __DIR__ . '/../includes/header.php';
 
           <!-- Amount -->
           <div class="form-group">
-            <label class="form-label">Amount (KSh) <span class="req">*</span></label>
+            <label class="form-label">Amount (TZS) <span class="req">*</span></label>
             <div class="input-group">
               <i class="fa fa-dollar-sign input-group-icon"></i>
-              <input type="number" name="amount" id="amountInput" class="form-control" value="<?= $depositAmt ?>" min="1" step="100" required>
+              <input type="number" name="amount" id="amountInput" class="form-control" required>
             </div>
           </div>
 
@@ -154,7 +139,7 @@ require_once __DIR__ . '/../includes/header.php';
               <li>Go to M-Pesa → Lipa na M-Pesa → Pay Bill</li>
               <li>Business Number: <strong><?= setting('mpesa_paybill', '174379') ?></strong></li>
               <li>Account Number: <strong><?= setting('mpesa_account', 'Jamila') ?></strong></li>
-              <li>Amount: <strong id="displayAmount"><?= money($depositAmt) ?></strong></li>
+              <li>Amount: <strong id="displayAmount">Enter amount above</strong></li>
               <li>Enter your M-Pesa PIN and confirm</li>
             </ol>
             <p style="font-size:.78rem;color:var(--muted);margin-top:10px;">After payment, click "Confirm Payment" below to record your transaction.</p>
@@ -195,12 +180,11 @@ require_once __DIR__ . '/../includes/header.php';
 </style>
 
 <script>
-function setAmount(val) {
-  document.getElementById('amountInput').value = val;
-  document.getElementById('displayAmount').textContent = 'KSh ' + parseFloat(val).toLocaleString('en-KE', {minimumFractionDigits:2});
-}
 document.getElementById('amountInput').addEventListener('input', function() {
-  document.getElementById('displayAmount').textContent = 'KSh ' + (parseFloat(this.value)||0).toLocaleString('en-KE', {minimumFractionDigits:2});
+  const amount = parseFloat(this.value);
+  document.getElementById('displayAmount').textContent = amount > 0
+    ? 'TZS ' + amount.toLocaleString('en-TZ', {minimumFractionDigits:2})
+    : 'Enter amount above';
 });
 </script>
 

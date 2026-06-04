@@ -1,8 +1,8 @@
 <?php
 // Application
-define('APP_NAME', 'Jamila');
+define('APP_NAME', 'Omniserve');
 define('APP_TAGLINE', 'Connect With The Best Entertainment Talent');
-define('APP_URL', 'http://localhost:8080');
+define('APP_URL', 'http://localhost/jamila');
 define('APP_VERSION', '1.0.0');
 
 // Database
@@ -28,12 +28,12 @@ define('COMMISSION_RATE', 0.10); // 10%
 define('MIN_DEPOSIT_PERCENT', 0.30); // 30% min deposit
 
 // Timezone
-define('TIMEZONE', 'Africa/Nairobi');
+define('TIMEZONE', 'Africa/Dar_es_Salaam');
 date_default_timezone_set(TIMEZONE);
 
 // Currency
-define('CURRENCY_CODE', 'KES');
-define('CURRENCY_SYMBOL', 'KSh');
+define('CURRENCY_CODE', 'TZS');
+define('APP_CURRENCY_SYMBOL', 'TZS');
 
 // Pagination
 define('ITEMS_PER_PAGE', 12);
@@ -51,6 +51,12 @@ define('PROVIDER_CATEGORIES', [
     'mc'                => ['label' => 'Master of Ceremony', 'short' => 'MC',    'icon' => '🎤', 'color' => '#7C3AED'],
     'dj'                => ['label' => 'DJ',                  'short' => 'DJ',    'icon' => '🎧', 'color' => '#2563EB'],
     'performance_group' => ['label' => 'Performance Group',   'short' => 'Group', 'icon' => '🎭', 'color' => '#D97706'],
+]);
+
+define('PERFORMANCE_GROUP_SUBCATEGORIES', [
+    'dancers'   => ['label' => 'Dancers',   'icon' => '💃'],
+    'artists'   => ['label' => 'Artists',   'icon' => '🎨'],
+    'comedians' => ['label' => 'Comedians', 'icon' => '😂'],
 ]);
 
 // Booking statuses
@@ -72,6 +78,14 @@ define('NOTIF_PAYMENT',          'payment');
 define('NOTIF_MESSAGE',          'message');
 define('NOTIF_REVIEW',           'review');
 define('NOTIF_APPROVAL',         'approval');
+
+// Email Settings
+define('SMTP_HOST', 'localhost');
+define('SMTP_PORT', 25);
+define('SMTP_USER', '');
+define('SMTP_PASS', '');
+define('SMTP_FROM_EMAIL', 'noreply@jamila.co.tz');
+define('SMTP_FROM_NAME', APP_NAME);
 
 // Aliases for convenience
 define('CURRENCY', CURRENCY_CODE);

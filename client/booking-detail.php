@@ -97,6 +97,7 @@ require_once __DIR__ . '/../includes/header.php';
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
           <div><div style="font-size:.78rem;color:var(--muted);">Event Title</div><div style="font-weight:600;"><?= clean($booking['event_title']) ?></div></div>
           <div><div style="font-size:.78rem;color:var(--muted);">Event Type</div><div style="font-weight:600;"><?= clean($booking['event_type'] ?: '—') ?></div></div>
+          <div><div style="font-size:.78rem;color:var(--muted);">Price</div><div style="font-weight:600;"><?= $booking['agreed_price'] ? money((float)$booking['agreed_price']) : 'TBD' ?></div></div>
           <div><div style="font-size:.78rem;color:var(--muted);">Date</div><div style="font-weight:600;"><?= dateHuman($booking['event_date']) ?></div></div>
           <div><div style="font-size:.78rem;color:var(--muted);">Time</div><div style="font-weight:600;"><?= timeHuman($booking['event_time']) ?> · <?= $booking['event_duration'] ?> hr(s)</div></div>
           <div style="grid-column:1/-1;"><div style="font-size:.78rem;color:var(--muted);">Location</div><div style="font-weight:600;"><?= clean($booking['event_location']) ?></div></div>
@@ -147,24 +148,6 @@ require_once __DIR__ . '/../includes/header.php';
           <div style="font-size:.82rem;color:var(--muted);"><?= categoryLabel($booking['category']) ?></div>
           <?php if ($booking['city']): ?><div style="font-size:.82rem;color:var(--muted);"><i class="fa fa-map-marker-alt"></i> <?= clean($booking['city']) ?></div><?php endif; ?>
         </div>
-      </div>
-    </div>
-
-    <!-- Financial -->
-    <div class="card mb-16">
-      <div class="card-header"><h4>💰 Payment Summary</h4></div>
-      <div class="card-body">
-        <div style="display:flex;justify-content:space-between;margin-bottom:8px;font-size:.9rem;"><span style="color:var(--muted);">Agreed Price</span><strong><?= $booking['agreed_price'] ? money((float)$booking['agreed_price']) : 'TBD' ?></strong></div>
-        <div style="display:flex;justify-content:space-between;margin-bottom:8px;font-size:.9rem;"><span style="color:var(--muted);">Deposit Required</span><strong><?= $booking['deposit_amount'] ? money((float)$booking['deposit_amount']) : '—' ?></strong></div>
-        <?php if ($payment): ?>
-        <div class="divider"></div>
-        <div style="display:flex;justify-content:space-between;margin-bottom:4px;font-size:.9rem;"><span style="color:var(--muted);">Paid</span><strong style="color:var(--success);"><?= money((float)$payment['amount']) ?></strong></div>
-        <div style="font-size:.78rem;color:var(--muted);">via <?= ucfirst(str_replace('_',' ',$payment['payment_method'])) ?> · <?= timeAgo($payment['created_at']) ?></div>
-        <?php endif; ?>
-        <?php if ($booking['status'] === 'confirmed' && !$payment): ?>
-        <div class="divider"></div>
-        <a href="<?= APP_URL ?>/client/payment.php?booking_id=<?= $bookingId ?>" class="btn btn-secondary btn-block">Pay Deposit Now</a>
-        <?php endif; ?>
       </div>
     </div>
 
