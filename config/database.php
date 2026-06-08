@@ -32,9 +32,14 @@ class Database {
     }
 
     public function query(string $sql, array $params = []): PDOStatement {
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
-        return $stmt;
+        try {
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->execute($params);
+            return $stmt;
+        } catch (PDOException $e) {
+            error_log(sprintf('[DB Error] %s | SQL: %s', $e->getMessage(), substr($sql, 0, 200)));
+            throw $e;
+        }
     }
 
     public function fetch(string $sql, array $params = []): ?array {

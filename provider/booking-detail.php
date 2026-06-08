@@ -28,28 +28,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Create consultation appointment
         $appointmentDate = date('Y-m-d', strtotime('+2 days'));
         $appointmentTime = '10:00:00';
+        $appointmentCreated = false;
         
-        db()->insert(
-            "INSERT INTO consultation_appointments 
-            (booking_id, client_id, provider_id, appointment_date, appointment_time, appointment_type, status) 
-            VALUES (?, ?, ?, ?, ?, 'physical', 'pending')",
-            [$bookingId, $booking['client_user_id'], $pid, $appointmentDate, $appointmentTime]
-        );
+        try {
+            db()->insert(
+                "INSERT INTO consultation_appointments 
+                (booking_id, client_id, provider_id, appointment_date, appointment_time, appointment_type, status) 
+                VALUES (?, ?, ?, ?, ?, 'physical', 'pending')",
+                [$bookingId, $booking['client_user_id'], $pid, $appointmentDate, $appointmentTime]
+            );
+            $appointmentCreated = true;
+        } catch (PDOException $e) {
+            error_log('Failed to create consultation appointment for booking ' . $bookingId . ': ' . $e->getMessage());
+        }
         
         createNotification($booking['client_user_id'], NOTIF_BOOKING_CONFIRM, 'Booking Confirmed! 🎉',
             "Your booking for \"{$booking['event_title']}\" has been confirmed!",
             APP_URL . '/client/booking-detail.php?id=' . $bookingId);
         
-        // Notify about consultation appointment
-        createNotification($booking['client_user_id'], 'consultation_scheduled', 'Consultation Appointment Scheduled',
-            "A consultation appointment has been scheduled for " . date('F j, Y', strtotime($appointmentDate)) . " at 10:00 AM.",
-            APP_URL . '/client/appointment-detail.php?booking_id=' . $bookingId);
-        
-        createNotification($user['id'], 'consultation_scheduled', 'Consultation Appointment Scheduled',
-            "A consultation appointment has been scheduled for " . date('F j, Y', strtotime($appointmentDate)) . " at 10:00 AM.",
-            APP_URL . '/provider/appointment-detail.php?booking_id=' . $bookingId);
-        
-        flash('success', 'Booking confirmed! Consultation appointment has been scheduled.');
+        if ($appointmentCreated) {
+            createNotification($booking['client_user_id'], 'consultation_scheduled', 'Consultation Appointment Scheduled',
+                "A consultation appointment has been scheduled for " . date('F j, Y', strtotime($appointmentDate)) . " at 10:00 AM.",
+                APP_URL . '/client/appointment-detail.php?booking_id=' . $bookingId);
+            
+            createNotification($user['id'], 'consultation_scheduled', 'Consultation Appointment Scheduled',
+                "A consultation appointment has been scheduled for " . date('F j, Y', strtotime($appointmentDate)) . " at 10:00 AM.",
+                APP_URL . '/provider/appointment-detail.php?booking_id=' . $bookingId);
+            
+            flash('success', 'Booking confirmed! Consultation appointment has been scheduled.');
+        } else {
+            flash('success', 'Booking confirmed! However, the consultation appointment could not be scheduled automatically. Please arrange it manually.');
+        }
     }
     if ($action === 'decline' && $booking['status'] === 'pending') {
         db()->update("UPDATE bookings SET status = 'declined', cancelled_by = 'provider', cancellation_reason = ? WHERE id = ?",

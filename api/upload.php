@@ -17,7 +17,12 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
-$user   = currentUser();
+$user = currentUser();
+if (!$user) {
+    http_response_code(401);
+    echo json_encode(['success' => false, 'message' => 'Session expired. Please log in again.']);
+    exit;
+}
 $userId = (int)$user['id'];
 $type   = post('type', 'media'); // avatar | cover | media
 
@@ -69,7 +74,8 @@ if ($type === 'avatar') {
     }
 } elseif ($type === 'media' && isProvider()) {
     $profile   = getProviderProfile($userId);
-    $mimeCheck = mime_content_type($_FILES['file']['tmp_name']);
+    $uploadedPath = UPLOAD_PATH . $config['folder'] . '/' . $filename;
+    $mimeCheck = file_exists($uploadedPath) ? (mime_content_type($uploadedPath) ?: '') : '';
     $mediaType = str_starts_with($mimeCheck, 'video') ? 'video'
                : (str_starts_with($mimeCheck, 'audio') ? 'audio' : 'photo');
     $title     = trim(post('title'));
@@ -78,6 +84,8 @@ if ($type === 'avatar') {
             'INSERT INTO provider_media (provider_id, media_type, file_path, title) VALUES (?,?,?,?)',
             [$profile['id'], $mediaType, $filename, $title ?: null]
         );
+    } else {
+        error_log('api/upload: media upload by user ' . $userId . ' but no provider profile found');
     }
 }
 

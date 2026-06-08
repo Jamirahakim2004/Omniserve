@@ -11,7 +11,12 @@ if (!isLoggedIn()) {
     exit;
 }
 
-$user   = currentUser();
+$user = currentUser();
+if (!$user) {
+    http_response_code(401);
+    echo json_encode(['success' => false, 'message' => 'Session expired. Please log in again.']);
+    exit;
+}
 $userId = (int)$user['id'];
 $action = get('action', 'list');
 
