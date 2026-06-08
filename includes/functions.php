@@ -6,10 +6,12 @@ require_once __DIR__ . '/../config/database.php';
 function startSession(): void {
     if (session_status() === PHP_SESSION_NONE) {
         session_name(SESSION_NAME);
+        $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+                || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
         session_set_cookie_params([
             'lifetime' => SESSION_LIFETIME,
             'path'     => '/',
-            'secure'   => false,
+            'secure'   => $isHttps,
             'httponly' => true,
             'samesite' => 'Lax',
         ]);
@@ -222,8 +224,17 @@ function uploadFile(array $file, string $subdir, array $allowedTypes = []): stri
     $mime = mime_content_type($file['tmp_name']);
     $types = empty($allowedTypes) ? ALLOWED_IMAGE_TYPES : $allowedTypes;
     if (!in_array($mime, $types)) return false;
-    $ext  = pathinfo($file['name'], PATHINFO_EXTENSION);
-    $name = uniqid() . '_' . time() . '.' . strtolower($ext);
+
+    // Derive extension from MIME type instead of trusting user-supplied filename
+    $mimeToExt = [
+        'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp',
+        'image/gif' => 'gif', 'video/mp4' => 'mp4', 'audio/mpeg' => 'mp3',
+        'audio/wav' => 'wav',
+    ];
+    $ext = $mimeToExt[$mime] ?? null;
+    if (!$ext) return false;
+
+    $name = bin2hex(random_bytes(16)) . '.' . $ext;
     $dir  = UPLOAD_PATH . $subdir . '/';
     if (!is_dir($dir)) mkdir($dir, 0755, true);
     if (move_uploaded_file($file['tmp_name'], $dir . $name)) {

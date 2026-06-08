@@ -5,11 +5,11 @@ define('APP_TAGLINE', 'Connect With The Best Entertainment Talent');
 define('APP_URL', 'http://localhost/jamila');
 define('APP_VERSION', '1.0.0');
 
-// Database
-define('DB_HOST', 'localhost');
-define('DB_NAME', 'jamila_db');
-define('DB_USER', 'root');
-define('DB_PASS', '');
+// Database — read from environment; fall back to safe defaults for local dev
+define('DB_HOST', getenv('DB_HOST') ?: 'localhost');
+define('DB_NAME', getenv('DB_NAME') ?: 'jamila_db');
+define('DB_USER', getenv('DB_USER') ?: 'root');
+define('DB_PASS', getenv('DB_PASS') ?: '');
 define('DB_CHARSET', 'utf8mb4');
 
 // File Uploads
@@ -79,12 +79,12 @@ define('NOTIF_MESSAGE',          'message');
 define('NOTIF_REVIEW',           'review');
 define('NOTIF_APPROVAL',         'approval');
 
-// Email Settings
-define('SMTP_HOST', 'localhost');
-define('SMTP_PORT', 25);
-define('SMTP_USER', '');
-define('SMTP_PASS', '');
-define('SMTP_FROM_EMAIL', 'noreply@jamila.co.tz');
+// Email Settings — read from environment; fall back to safe defaults
+define('SMTP_HOST', getenv('SMTP_HOST') ?: 'localhost');
+define('SMTP_PORT', (int)(getenv('SMTP_PORT') ?: 25));
+define('SMTP_USER', getenv('SMTP_USER') ?: '');
+define('SMTP_PASS', getenv('SMTP_PASS') ?: '');
+define('SMTP_FROM_EMAIL', getenv('SMTP_FROM_EMAIL') ?: 'noreply@jamila.co.tz');
 define('SMTP_FROM_NAME', APP_NAME);
 
 // Aliases for convenience

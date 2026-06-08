@@ -7,6 +7,22 @@
 
 define('SETUP_MODE', true);
 
+// Block access if the platform is already installed (settings table exists)
+if (file_exists(__DIR__ . '/config/config.php')) {
+    try {
+        require_once __DIR__ . '/config/config.php';
+        $dsn = sprintf('mysql:host=%s;dbname=%s;charset=%s', DB_HOST, DB_NAME, DB_CHARSET);
+        $testPdo = new PDO($dsn, DB_USER, DB_PASS, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $installed = $testPdo->query("SELECT COUNT(*) FROM settings")->fetchColumn();
+        if ($installed > 0) {
+            http_response_code(403);
+            die('Setup has already been completed. Delete setup.php for security.');
+        }
+    } catch (PDOException $e) {
+        // DB not yet configured — allow setup to proceed
+    }
+}
+
 $step    = (int)($_GET['step'] ?? 1);
 $errors  = [];
 $success = [];
@@ -35,6 +51,11 @@ if ($step === 2 && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $pass = $_POST['db_pass'] ?? '';
 
     try {
+        // Validate database name to prevent injection via exec()
+        if (!preg_match('/^[a-zA-Z0-9_]+$/', $name)) {
+            throw new Exception('Invalid database name. Use only letters, numbers, and underscores.');
+        }
+
         $pdo = new PDO("mysql:host={$host};port={$port};charset=utf8mb4", $user, $pass, [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         ]);

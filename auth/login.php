@@ -12,22 +12,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $password = post('password');
     $remember = !empty($_POST['remember']);
 
-    if (!$email || !$password) {
+    // Brute-force protection: limit login attempts per session
+    $maxAttempts = 5;
+    $lockoutTime = 900; // 15 minutes
+    if (!isset($_SESSION['login_attempts'])) $_SESSION['login_attempts'] = 0;
+    if (!isset($_SESSION['login_lockout'])) $_SESSION['login_lockout'] = 0;
+
+    if ($_SESSION['login_lockout'] > time()) {
+        $remaining = (int)ceil(($_SESSION['login_lockout'] - time()) / 60);
+        $error = "Too many failed attempts. Please try again in {$remaining} minute(s).";
+    } elseif (!$email || !$password) {
         $error = 'Please enter your email and password.';
     } else {
         $user = db()->fetch('SELECT * FROM users WHERE email = ? AND is_active = 1', [$email]);
         if ($user && password_verify($password, $user['password'])) {
+            $_SESSION['login_attempts'] = 0;
+            $_SESSION['login_lockout'] = 0;
             loginUser($user);
             if ($remember) {
                 session_set_cookie_params(['lifetime' => 30 * 24 * 3600]);
                 session_write_close();
                 session_start();
             }
-            $redirectTo = $_SESSION['redirect_after_login'] ?? APP_URL . '/' . $user['role'] . '/dashboard.php';
+            $redirectTo = $_SESSION['redirect_after_login'] ?? '';
             unset($_SESSION['redirect_after_login']);
+            // Prevent open redirect — only allow internal paths
+            if (!$redirectTo || !str_starts_with($redirectTo, '/') || str_starts_with($redirectTo, '//')) {
+                $redirectTo = APP_URL . '/' . $user['role'] . '/dashboard.php';
+            } else {
+                $redirectTo = APP_URL . $redirectTo;
+            }
             redirect($redirectTo);
         } else {
-            $error = 'Invalid email or password. Please try again.';
+            $_SESSION['login_attempts']++;
+            if ($_SESSION['login_attempts'] >= $maxAttempts) {
+                $_SESSION['login_lockout'] = time() + $lockoutTime;
+                $_SESSION['login_attempts'] = 0;
+                $error = 'Too many failed attempts. Please try again in 15 minutes.';
+            } else {
+                $error = 'Invalid email or password. Please try again.';
+            }
         }
     }
 }

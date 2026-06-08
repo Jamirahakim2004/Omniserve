@@ -67,6 +67,7 @@ if ($method === 'GET') {
 
 // ── POST: submit review ──────────────────────────────────────────────────────
 if ($method === 'POST') {
+    verifyCsrf();
     if (!isLoggedIn() || !isClient()) {
         http_response_code(401);
         echo json_encode(['success' => false, 'message' => 'Must be logged in as a client']);
@@ -138,6 +139,7 @@ if ($method === 'POST') {
 
 // ── PUT/PATCH: provider responds to review ───────────────────────────────────
 if ($method === 'PUT' || $method === 'PATCH') {
+    verifyCsrf();
     if (!isLoggedIn() || !isProvider()) {
         http_response_code(401);
         echo json_encode(['success' => false, 'message' => 'Must be logged in as a provider']);

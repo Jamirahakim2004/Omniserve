@@ -100,6 +100,7 @@ if ($method === 'GET') {
 
 // ── POST: update booking status ─────────────────────────────────────────────
 if ($method === 'POST') {
+    verifyCsrf();
     $raw    = file_get_contents('php://input');
     $data   = json_decode($raw, true) ?: $_POST;
     $action = $data['action'] ?? '';
