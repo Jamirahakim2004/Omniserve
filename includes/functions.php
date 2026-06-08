@@ -2,6 +2,31 @@
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/database.php';
 
+// ─── Global Exception & Error Handlers ───────────────────────
+set_exception_handler(function (Throwable $e): void {
+    error_log(sprintf('[Unhandled %s] %s in %s:%d', get_class($e), $e->getMessage(), $e->getFile(), $e->getLine()));
+
+    if (headers_sent()) {
+        return;
+    }
+
+    $isApi = str_contains($_SERVER['REQUEST_URI'] ?? '', '/api/');
+    http_response_code(500);
+    if ($isApi) {
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'message' => 'An internal server error occurred. Please try again later.']);
+    } else {
+        echo '<h1>Something went wrong</h1><p>An unexpected error occurred. Please try again later.</p>';
+    }
+});
+
+set_error_handler(function (int $severity, string $message, string $file, int $line): bool {
+    if (!(error_reporting() & $severity)) {
+        return false;
+    }
+    throw new ErrorException($message, 0, $severity, $file, $line);
+});
+
 // ─── Session ────────────────────────────────────────────────
 function startSession(): void {
     if (session_status() === PHP_SESSION_NONE) {
@@ -216,20 +241,47 @@ function getProviderProfile(?int $userId = null): ?array {
 }
 
 // ─── File Upload ─────────────────────────────────────────────
-function uploadFile(array $file, string $subdir, array $allowedTypes = []): string|false {
-    if ($file['error'] !== UPLOAD_ERR_OK) return false;
-    if ($file['size'] > MAX_FILE_SIZE) return false;
+/**
+ * @return array{success: bool, filename?: string, error?: string}
+ */
+function uploadFileWithError(array $file, string $subdir, array $allowedTypes = []): array {
+    if ($file['error'] !== UPLOAD_ERR_OK) {
+        $reason = match ($file['error']) {
+            UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => 'File exceeds maximum upload size',
+            UPLOAD_ERR_PARTIAL   => 'File was only partially uploaded',
+            UPLOAD_ERR_NO_FILE   => 'No file was uploaded',
+            UPLOAD_ERR_NO_TMP_DIR => 'Server misconfiguration: missing temp directory',
+            UPLOAD_ERR_CANT_WRITE => 'Server failed to write file to disk',
+            default              => 'Unknown upload error (code ' . $file['error'] . ')',
+        };
+        return ['success' => false, 'error' => $reason];
+    }
+    if ($file['size'] > MAX_FILE_SIZE) {
+        return ['success' => false, 'error' => 'File exceeds the ' . (MAX_FILE_SIZE / 1048576) . 'MB size limit'];
+    }
     $mime = mime_content_type($file['tmp_name']);
     $types = empty($allowedTypes) ? ALLOWED_IMAGE_TYPES : $allowedTypes;
-    if (!in_array($mime, $types)) return false;
+    if (!in_array($mime, $types, true)) {
+        return ['success' => false, 'error' => 'File type "' . $mime . '" is not allowed'];
+    }
     $ext  = pathinfo($file['name'], PATHINFO_EXTENSION);
     $name = uniqid() . '_' . time() . '.' . strtolower($ext);
     $dir  = UPLOAD_PATH . $subdir . '/';
-    if (!is_dir($dir)) mkdir($dir, 0755, true);
-    if (move_uploaded_file($file['tmp_name'], $dir . $name)) {
-        return $name;
+    if (!is_dir($dir) && !mkdir($dir, 0755, true)) {
+        error_log('uploadFile: failed to create directory ' . $dir);
+        return ['success' => false, 'error' => 'Server failed to create upload directory'];
     }
-    return false;
+    if (!move_uploaded_file($file['tmp_name'], $dir . $name)) {
+        error_log('uploadFile: move_uploaded_file failed for ' . $file['tmp_name']);
+        return ['success' => false, 'error' => 'Server failed to save uploaded file'];
+    }
+    return ['success' => true, 'filename' => $name];
+}
+
+/** Backward-compatible wrapper — returns filename or false. */
+function uploadFile(array $file, string $subdir, array $allowedTypes = []): string|false {
+    $result = uploadFileWithError($file, $subdir, $allowedTypes);
+    return $result['success'] ? $result['filename'] : false;
 }
 
 // ─── Pagination ──────────────────────────────────────────────

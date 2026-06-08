@@ -42,6 +42,7 @@ $isBooked = db()->fetch(
     [$pid, $date]
 );
 if ($isBooked) {
+    http_response_code(409);
     echo json_encode(['success' => false, 'message' => 'Cannot modify a date with an existing booking']);
     exit;
 }

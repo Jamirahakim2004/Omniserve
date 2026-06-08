@@ -5,8 +5,11 @@ requireRole('provider');
 // Ensure subcategory column exists
 try {
     db()->update("ALTER TABLE provider_profiles ADD COLUMN subcategory ENUM('dancers','artists','comedians') NULL AFTER category");
-} catch (Exception $e) {
-    // Column might already exist, ignore error
+} catch (PDOException $e) {
+    // 1060 = Duplicate column name — safe to ignore
+    if ((int)$e->errorInfo[1] !== 1060) {
+        error_log('provider/profile-setup: ALTER TABLE failed: ' . $e->getMessage());
+    }
 }
 
 $user    = currentUser();
@@ -114,7 +117,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'upload_media') {
         if (!empty($_FILES['media_files']['name'][0])) {
-            $count = count($_FILES['media_files']['name']);
+            $count   = count($_FILES['media_files']['name']);
+            $success = 0;
+            $failed  = 0;
+            $failReasons = [];
             for ($i = 0; $i < $count; $i++) {
                 $file = [
                     'name'     => $_FILES['media_files']['name'][$i],
@@ -123,15 +129,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'error'    => $_FILES['media_files']['error'][$i],
                     'size'     => $_FILES['media_files']['size'][$i],
                 ];
-                $fname = uploadFile($file, 'media', ALLOWED_MEDIA_TYPES);
-                if ($fname) {
-                    $mime  = mime_content_type($file['tmp_name']);
+                $result = uploadFileWithError($file, 'media', ALLOWED_MEDIA_TYPES);
+                if ($result['success']) {
+                    $uploadedPath = UPLOAD_PATH . 'media/' . $result['filename'];
+                    $mime  = file_exists($uploadedPath) ? (mime_content_type($uploadedPath) ?: '') : '';
                     $mtype = str_starts_with($mime, 'video') ? 'video' : (str_starts_with($mime, 'audio') ? 'audio' : 'photo');
                     db()->insert('INSERT INTO provider_media (provider_id, media_type, file_path, title) VALUES (?,?,?,?)',
-                        [$pid, $mtype, $fname, post('media_title')]);
+                        [$pid, $mtype, $result['filename'], post('media_title')]);
+                    $success++;
+                } else {
+                    $failed++;
+                    $failReasons[] = clean($_FILES['media_files']['name'][$i]) . ': ' . $result['error'];
                 }
             }
-            flash('success', 'Media uploaded successfully!');
+            if ($success > 0 && $failed === 0) {
+                flash('success', $success . ' file(s) uploaded successfully!');
+            } elseif ($success > 0 && $failed > 0) {
+                flash('warning', $success . ' file(s) uploaded. ' . $failed . ' file(s) failed: ' . implode('; ', $failReasons));
+            } else {
+                flash('danger', 'All uploads failed: ' . implode('; ', $failReasons));
+            }
             redirect(APP_URL . '/provider/profile-setup.php#media');
         }
     }

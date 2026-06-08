@@ -9,11 +9,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($userId) {
         if ($action === 'toggle_active') {
             $u = db()->fetch('SELECT is_active FROM users WHERE id = ?', [$userId]);
-            if ($u) { db()->update('UPDATE users SET is_active = ? WHERE id = ?', [$u['is_active'] ? 0 : 1, $userId]); flash('success', 'User status updated.'); }
+            if ($u) {
+                $rows = db()->update('UPDATE users SET is_active = ? WHERE id = ?', [$u['is_active'] ? 0 : 1, $userId]);
+                if ($rows > 0) {
+                    flash('success', 'User status updated.');
+                } else {
+                    flash('danger', 'Failed to update user status.');
+                }
+            } else {
+                flash('danger', 'User not found.');
+            }
         }
         if ($action === 'delete') {
-            db()->update('DELETE FROM users WHERE id = ? AND role != ?', [$userId, 'admin']);
-            flash('success', 'User deleted.');
+            $rows = db()->update('DELETE FROM users WHERE id = ? AND role != ?', [$userId, 'admin']);
+            if ($rows > 0) {
+                flash('success', 'User deleted.');
+            } else {
+                flash('danger', 'User could not be deleted. Admin accounts cannot be removed here.');
+            }
         }
     }
     redirect(APP_URL . '/admin/users.php?' . http_build_query(array_diff_key($_GET, [])));

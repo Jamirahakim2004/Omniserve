@@ -8,30 +8,39 @@ function sendWelcomeEmailPHPMailer($toEmail, $toName, $role = "client") {
     $mail = new PHPMailer(true);
 
     try {
+        // Load .env if available
+        try {
+            $dotenv = Dotenv\Dotenv::createImmutable(__DIR__ . '/../');
+            $dotenv->load();
+        } catch (\Dotenv\Exception\InvalidPathException $e) {
+            error_log('mailer: .env file not found at ' . __DIR__ . '/../ — SMTP credentials may be missing');
+        }
+
+        $smtpUser = $_ENV['GMAIL_USER'] ?? '';
+        $smtpPass = $_ENV['GMAIL_PASS'] ?? '';
+
+        if (empty($smtpUser) || empty($smtpPass)) {
+            error_log('mailer: SMTP credentials (GMAIL_USER / GMAIL_PASS) not configured — skipping email to ' . $toEmail);
+            return false;
+        }
+
         // SMTP Config
         $mail->isSMTP();
         $mail->Host       = 'smtp.gmail.com';
         $mail->SMTPAuth   = true;
-        $dotenv = Dotenv\Dotenv::createImmutable(__DIR__ . '/../');
-        try {
-            $dotenv->load();
-        } catch (\Dotenv\Exception\InvalidPathException $e) {
-            // .env not found — continue without loading environment file
-        }
-
-        $mail->Username = $_ENV['GMAIL_USER'] ?? '';
-        $mail->Password = $_ENV['GMAIL_PASS'] ?? '';
+        $mail->Username   = $smtpUser;
+        $mail->Password   = $smtpPass;
         $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
         $mail->Port       = 587;
 
         // Recipients
-        $mail->setFrom('jamirahakim05@gmail.com', 'jamila');
+        $mail->setFrom($smtpUser, 'jamila');
         $mail->addAddress($toEmail, $toName);
 
         // Email content
         $mail->isHTML(true);
         $mail->Subject = 'Welcome! Registration Successful';
-        $mail->Body    = "<h2>Welcome, $toName!</h2>
+        $mail->Body    = "<h2>Welcome, " . htmlspecialchars($toName) . "!</h2>
                           <p>Your account has been created successfully.</p>";
         $mail->AltBody = "Welcome $toName! Your account has been created.";
 
@@ -39,7 +48,7 @@ function sendWelcomeEmailPHPMailer($toEmail, $toName, $role = "client") {
         return true;
 
     } catch (Exception $e) {
-        error_log("Email failed: {$mail->ErrorInfo}");
+        error_log("Email send failed for {$toEmail}: " . ($mail->ErrorInfo ?: $e->getMessage()));
         return false;
     }
 }

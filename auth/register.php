@@ -38,7 +38,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!array_key_exists($cat, PROVIDER_CATEGORIES)) $cat = 'mc';
             $subcategory = $cat === 'performance_group' && array_key_exists(post('subcategory'), PERFORMANCE_GROUP_SUBCATEGORIES) ? post('subcategory') : null;
             $isApproved = setting('require_approval', '1') === '1' ? 0 : 1;
-            db()->update("ALTER TABLE provider_profiles ADD COLUMN IF NOT EXISTS subcategory ENUM('dancers','artists','comedians') NULL AFTER category");
+            try {
+                db()->update("ALTER TABLE provider_profiles ADD COLUMN IF NOT EXISTS subcategory ENUM('dancers','artists','comedians') NULL AFTER category");
+            } catch (PDOException $e) {
+                error_log('register: ALTER TABLE for subcategory failed: ' . $e->getMessage());
+            }
             db()->insert(
                 'INSERT INTO provider_profiles (user_id, category, subcategory, city, is_approved) VALUES (?,?,?,?,?)',
                 [$userId, $cat, $subcategory, trim(post('city')), $isApproved]
