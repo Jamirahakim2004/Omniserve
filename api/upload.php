@@ -1,24 +1,11 @@
 <?php
 require_once __DIR__ . '/../includes/functions.php';
-startSession();
 
-header('Content-Type: application/json');
-header('X-Content-Type-Options: nosniff');
-
-if (!isLoggedIn()) {
-    http_response_code(401);
-    echo json_encode(['success' => false, 'message' => 'Unauthorized']);
-    exit;
-}
+['user' => $user, 'userId' => $userId] = apiInit();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    http_response_code(405);
-    echo json_encode(['success' => false, 'message' => 'Method not allowed']);
-    exit;
+    jsonError('Method not allowed', 405);
 }
-
-$user   = currentUser();
-$userId = (int)$user['id'];
 $type   = post('type', 'media'); // avatar | cover | media
 
 // Map type to allowed MIME types and target folder
@@ -29,9 +16,7 @@ $typeMap = [
 ];
 
 if (!array_key_exists($type, $typeMap)) {
-    http_response_code(400);
-    echo json_encode(['success' => false, 'message' => 'Invalid upload type. Use: avatar, cover, media']);
-    exit;
+    jsonError('Invalid upload type. Use: avatar, cover, media');
 }
 
 $config = $typeMap[$type];
@@ -43,17 +28,13 @@ if (empty($_FILES['file']) || $_FILES['file']['error'] !== UPLOAD_ERR_OK) {
         UPLOAD_ERR_NO_FILE   => 'No file provided',
         default              => 'Upload failed',
     };
-    http_response_code(400);
-    echo json_encode(['success' => false, 'message' => $errMsg]);
-    exit;
+    jsonError($errMsg);
 }
 
 $filename = uploadFile($_FILES['file'], $config['folder'], $config['allowed']);
 
 if (!$filename) {
-    http_response_code(422);
-    echo json_encode(['success' => false, 'message' => 'Invalid file type or file too large (max ' . (MAX_UPLOAD_SIZE / 1048576) . 'MB)']);
-    exit;
+    jsonError('Invalid file type or file too large (max ' . (MAX_UPLOAD_SIZE / 1048576) . 'MB)', 422);
 }
 
 $url = UPLOAD_URL . $config['folder'] . '/' . $filename;
@@ -81,8 +62,7 @@ if ($type === 'avatar') {
     }
 }
 
-echo json_encode([
-    'success'    => true,
+jsonSuccess([
     'filename'   => $filename,
     'url'        => $url,
     'type'       => $type,

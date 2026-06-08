@@ -1,18 +1,7 @@
 <?php
 require_once __DIR__ . '/../includes/functions.php';
-startSession();
 
-header('Content-Type: application/json');
-header('X-Content-Type-Options: nosniff');
-
-if (!isLoggedIn()) {
-    http_response_code(401);
-    echo json_encode(['success' => false, 'message' => 'Unauthorized']);
-    exit;
-}
-
-$user   = currentUser();
-$userId = (int)$user['id'];
+['user' => $user, 'userId' => $userId] = apiInit();
 $action = get('action', 'list');
 
 if ($action === 'list') {
@@ -33,12 +22,10 @@ if ($action === 'list') {
     );
     $unreadCount = db()->count('notifications', 'user_id = ? AND is_read = 0', [$userId]);
 
-    echo json_encode([
-        'success'      => true,
+    jsonSuccess([
         'notifications'=> $notifs,
         'unread_count' => $unreadCount,
     ]);
-    exit;
 }
 
 if ($action === 'mark_read') {
@@ -48,15 +35,11 @@ if ($action === 'mark_read') {
     } else {
         db()->update('UPDATE notifications SET is_read = 1 WHERE user_id = ?', [$userId]);
     }
-    echo json_encode(['success' => true, 'unread_count' => 0]);
-    exit;
+    jsonSuccess(['unread_count' => 0]);
 }
 
 if ($action === 'count') {
-    $count = db()->count('notifications', 'user_id = ? AND is_read = 0', [$userId]);
-    echo json_encode(['success' => true, 'unread_count' => $count]);
-    exit;
+    jsonSuccess(['unread_count' => db()->count('notifications', 'user_id = ? AND is_read = 0', [$userId])]);
 }
 
-http_response_code(400);
-echo json_encode(['success' => false, 'message' => 'Invalid action']);
+jsonError('Invalid action');

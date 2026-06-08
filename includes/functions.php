@@ -328,47 +328,184 @@ function sendEmail(string $to, string $subject, string $message, bool $isHtml = 
 function sendWelcomeEmail(string $to, string $name, string $role): bool {
     $subject = 'Welcome to ' . APP_NAME . '!';
     $roleLabel = ucfirst($role);
-    
-    $message = "
-    <html>
-    <head>
-        <style>
-            body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
-            .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-            .header { background: #7C3AED; color: white; padding: 20px; text-align: center; }
-            .content { padding: 20px; background: #f9f9f9; }
-            .button { display: inline-block; padding: 12px 24px; background: #7C3AED; color: white; text-decoration: none; border-radius: 5px; margin-top: 20px; }
-            .footer { text-align: center; padding: 20px; color: #666; font-size: 12px; }
-        </style>
-    </head>
-    <body>
-        <div class='container'>
-            <div class='header'>
-                <h1>🎭 Welcome to " . APP_NAME . "!</h1>
-            </div>
-            <div class='content'>
-                <p>Hi " . htmlspecialchars($name) . ",</p>
-                <p>Welcome to " . APP_NAME . "! We're excited to have you as a " . $roleLabel . " on our platform.</p>
+    $safeName = htmlspecialchars($name);
+
+    $body = "
+                <p>Hi {$safeName},</p>
+                <p>Welcome to " . APP_NAME . "! We're excited to have you as a {$roleLabel} on our platform.</p>
                 <p>Your account has been successfully created. You can now log in and start using our platform.</p>
                 <p><a href='" . APP_URL . "/auth/login.php' class='button'>Login to Your Account</a></p>
                 <p>If you have any questions, feel free to contact our support team.</p>
                 <p>Best regards,<br>The " . APP_NAME . " Team</p>
-            </div>
-            <div class='footer'>
-                <p>&copy; " . date('Y') . " " . APP_NAME . ". All rights reserved.</p>
-            </div>
-        </div>
-    </body>
-    </html>
     ";
-    
+    $message = buildEmailHtml('🎭 Welcome to ' . APP_NAME . '!', $body);
     return sendEmail($to, $subject, $message, true);
 }
 
 function sendPasswordResetEmail(string $to, string $name, string $resetLink): bool {
     $subject = 'Reset Your Password - ' . APP_NAME;
-    
-    $message = "
+    $safeName = htmlspecialchars($name);
+
+    $body = "
+                <p>Hi {$safeName},</p>
+                <p>We received a request to reset your password for your " . APP_NAME . " account.</p>
+                <p>Click the button below to reset your password:</p>
+                <p><a href='{$resetLink}' class='button'>Reset My Password</a></p>
+                <p>Or copy and paste this link into your browser:</p>
+                <p style='word-break: break-all; color: #7C3AED;'>{$resetLink}</p>
+                <div class='warning'>
+                    <strong>⚠️ Important:</strong> This link will expire in 1 hour for your security.
+                </div>
+                <p>If you didn't request this password reset, please ignore this email. Your password will remain unchanged.</p>
+                <p>Best regards,<br>The " . APP_NAME . " Team</p>
+    ";
+    $message = buildEmailHtml('🔐 Password Reset Request', $body);
+    return sendEmail($to, $subject, $message, true);
+}
+
+// ─── Shared Utilities (refactored from duplicated patterns) ──
+
+/**
+ * Initialize an API endpoint: set JSON headers, verify auth,
+ * and return the current user row + user id.
+ */
+function apiInit(?string $requiredRole = null): array {
+    startSession();
+    header('Content-Type: application/json');
+    header('X-Content-Type-Options: nosniff');
+
+    if (!isLoggedIn()) {
+        jsonError('Unauthorized', 401);
+    }
+    if ($requiredRole !== null && userRole() !== $requiredRole) {
+        jsonError('Unauthorized', 401);
+    }
+
+    $user = currentUser();
+    return ['user' => $user, 'userId' => (int)$user['id']];
+}
+
+/**
+ * Set JSON response headers for public (unauthenticated) API endpoints.
+ */
+function apiHeaders(): void {
+    header('Content-Type: application/json');
+    header('X-Content-Type-Options: nosniff');
+}
+
+function jsonError(string $message, int $code = 400): never {
+    jsonResponse(['success' => false, 'message' => $message], $code);
+}
+
+function jsonSuccess(array $data = []): never {
+    jsonResponse(array_merge(['success' => true], $data));
+}
+
+function parseRequestBody(): array {
+    $raw = file_get_contents('php://input');
+    return json_decode($raw, true) ?: $_POST;
+}
+
+function hashPassword(string $password): string {
+    return password_hash($password, PASSWORD_BCRYPT, ['cost' => 12]);
+}
+
+/**
+ * Verify the current user has access to a booking (as client or provider).
+ */
+function verifyBookingAccess(int $bookingId, int $userId): ?array {
+    return db()->fetch(
+        "SELECT b.*, pp.user_id AS provider_user_id
+         FROM bookings b
+         JOIN provider_profiles pp ON pp.id = b.provider_id
+         WHERE b.id = ? AND (b.client_id = ? OR pp.user_id = ?)",
+        [$bookingId, $userId, $userId]
+    );
+}
+
+/**
+ * Insert a message for a booking, notify the receiver, and return the message id.
+ */
+function sendBookingMessage(int $bookingId, int $senderId, int $receiverId, string $message, string $senderName): string {
+    $msgId = db()->insert(
+        'INSERT INTO messages (booking_id, sender_id, receiver_id, message) VALUES (?,?,?,?)',
+        [$bookingId, $senderId, $receiverId, $message]
+    );
+    createNotification($receiverId, NOTIF_MESSAGE, 'New Message',
+        "{$senderName} sent you a message.",
+        APP_URL . '/client/booking-detail.php?id=' . $bookingId
+    );
+    return $msgId;
+}
+
+/**
+ * Mark all messages in a booking as read for a given receiver.
+ */
+function markMessagesRead(int $bookingId, int $receiverId): void {
+    db()->update(
+        'UPDATE messages SET is_read = 1 WHERE booking_id = ? AND receiver_id = ?',
+        [$bookingId, $receiverId]
+    );
+}
+
+/**
+ * Count bookings by each status for a given WHERE constraint.
+ */
+function bookingStatusCounts(string $ownerColumn, int $ownerId): array {
+    $statuses = ['all', 'pending', 'confirmed', 'completed', 'cancelled', 'declined'];
+    $counts = [];
+    foreach ($statuses as $s) {
+        $where  = $s === 'all' ? "{$ownerColumn} = ?" : "{$ownerColumn} = ? AND status = ?";
+        $params = $s === 'all' ? [$ownerId] : [$ownerId, $s];
+        $counts[$s] = db()->count('bookings', $where, $params);
+    }
+    return $counts;
+}
+
+/**
+ * Render booking-status filter tabs HTML.
+ */
+function renderStatusTabs(string $currentStatus, array $counts, string $extraQuery = ''): string {
+    $labels = [
+        'all'       => 'All',
+        'pending'   => 'Pending',
+        'confirmed' => 'Confirmed',
+        'completed' => 'Completed',
+        'cancelled' => 'Cancelled',
+        'declined'  => 'Declined',
+    ];
+    $html = '<div class="tabs" style="margin-bottom:24px;">';
+    foreach ($labels as $s => $label) {
+        $active   = $currentStatus === $s ? 'active' : '';
+        $badgeVar = $currentStatus === $s ? 'primary' : 'dark';
+        $count    = $counts[$s] ?? 0;
+        $html .= "<a href=\"?status={$s}{$extraQuery}\" class=\"tab-btn {$active}\" style=\"text-decoration:none;\">";
+        $html .= "{$label} <span class=\"badge badge-{$badgeVar}\" style=\"font-size:.7rem;\">{$count}</span>";
+        $html .= '</a>';
+    }
+    $html .= '</div>';
+    return $html;
+}
+
+/**
+ * Build a WHERE clause + params for booking lists with optional status filter.
+ */
+function buildBookingWhere(string $ownerClause, array $baseParams, string $status): array {
+    $where  = [$ownerClause];
+    $params = $baseParams;
+    if ($status !== 'all' && array_key_exists($status, BOOKING_STATUSES)) {
+        $where[]  = 'b.status = ?';
+        $params[] = $status;
+    }
+    return ['whereStr' => implode(' AND ', $where), 'params' => $params];
+}
+
+/**
+ * Wrap an email body in the standard branded HTML template.
+ */
+function buildEmailHtml(string $headerText, string $bodyHtml): string {
+    $year = date('Y');
+    return "
     <html>
     <head>
         <style>
@@ -384,28 +521,16 @@ function sendPasswordResetEmail(string $to, string $name, string $resetLink): bo
     <body>
         <div class='container'>
             <div class='header'>
-                <h1>🔐 Password Reset Request</h1>
+                <h1>{$headerText}</h1>
             </div>
             <div class='content'>
-                <p>Hi " . htmlspecialchars($name) . ",</p>
-                <p>We received a request to reset your password for your " . APP_NAME . " account.</p>
-                <p>Click the button below to reset your password:</p>
-                <p><a href='{$resetLink}' class='button'>Reset My Password</a></p>
-                <p>Or copy and paste this link into your browser:</p>
-                <p style='word-break: break-all; color: #7C3AED;'>{$resetLink}</p>
-                <div class='warning'>
-                    <strong>⚠️ Important:</strong> This link will expire in 1 hour for your security.
-                </div>
-                <p>If you didn't request this password reset, please ignore this email. Your password will remain unchanged.</p>
-                <p>Best regards,<br>The " . APP_NAME . " Team</p>
+                {$bodyHtml}
             </div>
             <div class='footer'>
-                <p>&copy; " . date('Y') . " " . APP_NAME . ". All rights reserved.</p>
+                <p>&copy; {$year} " . APP_NAME . ". All rights reserved.</p>
             </div>
         </div>
     </body>
     </html>
     ";
-    
-    return sendEmail($to, $subject, $message, true);
 }

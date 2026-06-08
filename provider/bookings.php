@@ -10,13 +10,7 @@ $pid = (int)$profile['id'];
 $status = get('status', 'all');
 $page   = max(1, (int)get('page', 1));
 
-$where  = ['b.provider_id = ?'];
-$params = [$pid];
-if ($status !== 'all' && array_key_exists($status, BOOKING_STATUSES)) {
-    $where[] = 'b.status = ?';
-    $params[] = $status;
-}
-$whereStr = implode(' AND ', $where);
+['whereStr' => $whereStr, 'params' => $params] = buildBookingWhere('b.provider_id = ?', [$pid], $status);
 
 $total     = db()->count('bookings b', $whereStr, $params);
 $paginData = paginate($total, 12, $page, APP_URL . '/provider/bookings.php?status=' . $status);
@@ -30,13 +24,7 @@ $bookings = db()->fetchAll(
     $params
 );
 
-// Counts
-$counts = [];
-foreach (['all','pending','confirmed','completed','cancelled','declined'] as $s) {
-    $w = $s === 'all' ? 'provider_id = ?' : 'provider_id = ? AND status = ?';
-    $p = $s === 'all' ? [$pid] : [$pid, $s];
-    $counts[$s] = db()->count('bookings', $w, $p);
-}
+$counts = bookingStatusCounts('provider_id', $pid);
 
 // Handle accept/decline
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -83,14 +71,7 @@ require_once __DIR__ . '/../includes/header.php';
   <div><h2>Booking Management</h2><p>Review requests, confirm bookings, and manage your event schedule.</p></div>
 </div>
 
-<!-- Status tabs -->
-<div class="tabs">
-  <?php foreach (['all'=>'All','pending'=>'Pending','confirmed'=>'Confirmed','completed'=>'Completed','cancelled'=>'Cancelled','declined'=>'Declined'] as $s => $label): ?>
-  <a href="?status=<?= $s ?>" class="tab-btn <?= $status === $s ? 'active' : '' ?>" style="text-decoration:none;">
-    <?= $label ?> <span class="badge badge-<?= $status === $s ? 'primary' : 'dark' ?>" style="font-size:.7rem;"><?= $counts[$s] ?></span>
-  </a>
-  <?php endforeach; ?>
-</div>
+<?= renderStatusTabs($status, $counts) ?>
 
 <?php if (empty($bookings)): ?>
 <div class="empty-state card"><i class="fa fa-calendar-times"></i><h4>No <?= $status !== 'all' ? $status : '' ?> bookings</h4><p>Bookings will appear here once clients start requesting your services.</p></div>

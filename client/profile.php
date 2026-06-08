@@ -43,7 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (strlen($new) < 8) $errors[] = 'New password must be at least 8 characters.';
         if ($new !== $confirm) $errors[] = 'New passwords do not match.';
         if (empty($errors)) {
-            $hash = password_hash($new, PASSWORD_BCRYPT, ['cost' => 12]);
+            $hash = hashPassword($new);
             db()->update('UPDATE users SET password = ? WHERE id = ?', [$hash, $user['id']]);
             flash('success', 'Password changed successfully!');
             redirect(APP_URL . '/client/profile.php');

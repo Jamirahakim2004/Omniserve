@@ -1,29 +1,15 @@
 <?php
 require_once __DIR__ . '/../includes/functions.php';
-startSession();
 
-header('Content-Type: application/json');
-header('X-Content-Type-Options: nosniff');
-
-if (!isLoggedIn() || !isProvider()) {
-    http_response_code(401);
-    echo json_encode(['success' => false, 'message' => 'Unauthorized']);
-    exit;
-}
-
-$user    = currentUser();
-$profile = getProviderProfile((int)$user['id']);
+['user' => $user, 'userId' => $userId] = apiInit('provider');
+$profile = getProviderProfile($userId);
 if (!$profile) {
-    http_response_code(403);
-    echo json_encode(['success' => false, 'message' => 'Provider profile not found']);
-    exit;
+    jsonError('Provider profile not found', 403);
 }
 $pid = (int)$profile['id'];
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    http_response_code(405);
-    echo json_encode(['success' => false, 'message' => 'Method not allowed']);
-    exit;
+    jsonError('Method not allowed', 405);
 }
 
 $date   = trim(post('date'));
@@ -31,9 +17,7 @@ $status = post('status', 'not_set');
 $note   = trim(post('note'));
 
 if (!$date || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
-    http_response_code(400);
-    echo json_encode(['success' => false, 'message' => 'Invalid date format. Use YYYY-MM-DD']);
-    exit;
+    jsonError('Invalid date format. Use YYYY-MM-DD');
 }
 
 // Prevent modifying booked dates
@@ -42,14 +26,11 @@ $isBooked = db()->fetch(
     [$pid, $date]
 );
 if ($isBooked) {
-    echo json_encode(['success' => false, 'message' => 'Cannot modify a date with an existing booking']);
-    exit;
+    jsonError('Cannot modify a date with an existing booking');
 }
 
 if (!in_array($status, ['available', 'not_set', 'blocked'], true)) {
-    http_response_code(400);
-    echo json_encode(['success' => false, 'message' => 'Invalid availability status']);
-    exit;
+    jsonError('Invalid availability status');
 }
 
 $existing = db()->fetch('SELECT id FROM provider_availability WHERE provider_id = ? AND avail_date = ?', [$pid, $date]);
@@ -68,8 +49,7 @@ if ($status === 'not_set') {
     }
 }
 
-echo json_encode([
-    'success' => true,
-    'date'    => $date,
-    'status'  => $status,
+jsonSuccess([
+    'date'   => $date,
+    'status' => $status,
 ]);

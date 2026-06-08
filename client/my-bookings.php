@@ -7,13 +7,7 @@ $userId = (int)$user['id'];
 $status = get('status', 'all');
 $page   = max(1, (int)get('page', 1));
 
-$where  = ['b.client_id = ?'];
-$params = [$userId];
-if ($status !== 'all' && array_key_exists($status, BOOKING_STATUSES)) {
-    $where[] = 'b.status = ?';
-    $params[] = $status;
-}
-$whereStr = implode(' AND ', $where);
+['whereStr' => $whereStr, 'params' => $params] = buildBookingWhere('b.client_id = ?', [$userId], $status);
 
 $total    = db()->count('bookings b', $whereStr, $params);
 $paginData = paginate($total, 10, $page, APP_URL . '/client/my-bookings.php?status=' . $status);
@@ -29,13 +23,7 @@ $bookings = db()->fetchAll(
     $params
 );
 
-// Tab counts
-$counts = [];
-foreach (['all', 'pending', 'confirmed', 'completed', 'cancelled', 'declined'] as $s) {
-    $w = $s === 'all' ? 'client_id = ?' : 'client_id = ? AND status = ?';
-    $p = $s === 'all' ? [$userId] : [$userId, $s];
-    $counts[$s] = db()->count('bookings', $w, $p);
-}
+$counts = bookingStatusCounts('client_id', $userId);
 
 $isDashboard = true;
 $pageTitle   = 'My Bookings';
@@ -49,21 +37,7 @@ require_once __DIR__ . '/../includes/header.php';
   </div>
 </div>
 
-<!-- Status tabs -->
-<div class="tabs" style="margin-bottom:24px;">
-  <?php foreach ([
-    'all'       => 'All',
-    'pending'   => 'Pending',
-    'confirmed' => 'Confirmed',
-    'completed' => 'Completed',
-    'cancelled' => 'Cancelled',
-    'declined'  => 'Declined',
-  ] as $s => $label): ?>
-  <a href="?status=<?= $s ?>" class="tab-btn <?= $status === $s ? 'active' : '' ?>" style="text-decoration:none;">
-    <?= $label ?> <span class="badge badge-<?= $status === $s ? 'primary' : 'dark' ?>" style="font-size:.7rem;"><?= $counts[$s] ?></span>
-  </a>
-  <?php endforeach; ?>
-</div>
+<?= renderStatusTabs($status, $counts) ?>
 
 <?php if (empty($bookings)): ?>
 <div class="empty-state card">

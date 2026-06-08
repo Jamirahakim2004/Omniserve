@@ -31,11 +31,11 @@ $bookings = db()->fetchAll(
     $params
 );
 
-// Status counts
+// Status counts — admin sees all bookings
 $counts = [];
-foreach (['all','pending','confirmed','completed','cancelled','declined'] as $s) {
-    $w = $s === 'all' ? '1=1' : "status = '$s'";
-    $counts[$s] = db()->count('bookings', $w);
+$allStatuses = ['all', 'pending', 'confirmed', 'completed', 'cancelled', 'declined'];
+foreach ($allStatuses as $s) {
+    $counts[$s] = $s === 'all' ? db()->count('bookings', '1=1') : db()->count('bookings', 'status = ?', [$s]);
 }
 
 $isDashboard = true;
@@ -47,14 +47,7 @@ require_once __DIR__ . '/../includes/header.php';
   <div><h2>Booking Management</h2><p>Monitor and manage all platform bookings.</p></div>
 </div>
 
-<!-- Tabs -->
-<div class="tabs mb-20">
-  <?php foreach (['all'=>'All','pending'=>'Pending','confirmed'=>'Confirmed','completed'=>'Completed','cancelled'=>'Cancelled','declined'=>'Declined'] as $s => $label): ?>
-  <a href="?status=<?= $s ?><?= $search ? '&q='.urlencode($search) : '' ?>" class="tab-btn <?= $status===$s?'active':'' ?>" style="text-decoration:none;">
-    <?= $label ?> <span class="badge badge-<?= $status===$s?'primary':'dark' ?>" style="font-size:.7rem;"><?= $counts[$s] ?></span>
-  </a>
-  <?php endforeach; ?>
-</div>
+<?= renderStatusTabs($status, $counts, $search ? '&q=' . urlencode($search) : '') ?>
 
 <!-- Search -->
 <div class="card mb-20">
