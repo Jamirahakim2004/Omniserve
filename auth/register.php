@@ -27,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (db()->fetch('SELECT id FROM users WHERE LOWER(email) = LOWER(?)', [$values['email']])) $errors[] = 'Email already registered.';
 
     if (empty($errors)) {
-        $hash   = password_hash($values['password'], PASSWORD_BCRYPT, ['cost' => 12]);
+        $hash   = hashPassword($values['password']);
         $userId = db()->insert(
             'INSERT INTO users (name, email, phone, password, role, is_verified) VALUES (?,?,?,?,?,1)',
             [$values['name'], $values['email'], $values['phone'], $hash, $values['role']]

@@ -48,7 +48,7 @@ if ($activeBookingId) {
              WHERE m.booking_id = ? ORDER BY m.created_at ASC",
             [$activeBookingId]
         );
-        db()->update('UPDATE messages SET is_read = 1 WHERE booking_id = ? AND receiver_id = ?', [$activeBookingId, $userId]);
+        markMessagesRead($activeBookingId, $userId);
     }
 }
 
@@ -57,10 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $activeConv) {
     verifyCsrf();
     $msg = trim(post('message_text'));
     if ($msg) {
-        db()->insert('INSERT INTO messages (booking_id, sender_id, receiver_id, message) VALUES (?,?,?,?)',
-            [$activeBookingId, $userId, $activeConv['other_user_id'], $msg]);
-        createNotification($activeConv['other_user_id'], NOTIF_MESSAGE, 'New Message',
-            "{$user['name']} sent you a message.", APP_URL . '/provider/booking-detail.php?id=' . $activeBookingId);
+        sendBookingMessage($activeBookingId, $userId, $activeConv['other_user_id'], $msg, $user['name']);
         redirect(APP_URL . '/client/messages.php?booking_id=' . $activeBookingId);
     }
 }

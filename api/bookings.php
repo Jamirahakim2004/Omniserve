@@ -1,18 +1,7 @@
 <?php
 require_once __DIR__ . '/../includes/functions.php';
-startSession();
 
-header('Content-Type: application/json');
-header('X-Content-Type-Options: nosniff');
-
-if (!isLoggedIn()) {
-    http_response_code(401);
-    echo json_encode(['success' => false, 'message' => 'Unauthorized']);
-    exit;
-}
-
-$user   = currentUser();
-$userId = (int)$user['id'];
+['user' => $user, 'userId' => $userId] = apiInit();
 $method = $_SERVER['REQUEST_METHOD'];
 $action = get('action', 'list');
 
@@ -20,22 +9,21 @@ $action = get('action', 'list');
 if ($method === 'GET') {
     if ($action === 'get') {
         $bookingId = (int)get('id');
-        $booking   = db()->fetch(
+        $booking = verifyBookingAccess($bookingId, $userId);
+        if (!$booking) {
+            jsonError('Booking not found', 404);
+        }
+        // Re-fetch with display names
+        $booking = db()->fetch(
             "SELECT b.*, uc.name AS client_name, up.name AS provider_name, pp.category
              FROM bookings b
              JOIN users uc ON uc.id = b.client_id
              JOIN provider_profiles pp ON pp.id = b.provider_id
              JOIN users up ON up.id = pp.user_id
-             WHERE b.id = ? AND (b.client_id = ? OR pp.user_id = ?)",
-            [$bookingId, $userId, $userId]
+             WHERE b.id = ?",
+            [$bookingId]
         );
-        if (!$booking) {
-            http_response_code(404);
-            echo json_encode(['success' => false, 'message' => 'Booking not found']);
-            exit;
-        }
-        echo json_encode(['success' => true, 'booking' => $booking]);
-        exit;
+        jsonSuccess(['booking' => $booking]);
     }
 
     // List bookings for the current user
@@ -49,7 +37,7 @@ if ($method === 'GET') {
         $params = [$userId];
     } elseif (isProvider()) {
         $profile = getProviderProfile($userId);
-        if (!$profile) { echo json_encode(['success' => true, 'bookings' => [], 'total' => 0]); exit; }
+        if (!$profile) { jsonSuccess(['bookings' => [], 'total' => 0]); }
         $where  = 'b.provider_id = ?';
         $params = [(int)$profile['id']];
     } else {
@@ -100,23 +88,18 @@ if ($method === 'GET') {
 
 // ── POST: update booking status ─────────────────────────────────────────────
 if ($method === 'POST') {
-    $raw    = file_get_contents('php://input');
-    $data   = json_decode($raw, true) ?: $_POST;
+    $data   = parseRequestBody();
     $action = $data['action'] ?? '';
     $bookingId = (int)($data['booking_id'] ?? 0);
 
     if (!$bookingId) {
-        http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'booking_id required']);
-        exit;
+        jsonError('booking_id required');
     }
 
     if ($action === 'cancel') {
         $booking = db()->fetch('SELECT * FROM bookings WHERE id = ? AND client_id = ?', [$bookingId, $userId]);
         if (!$booking || !in_array($booking['status'], ['pending','confirmed'])) {
-            http_response_code(403);
-            echo json_encode(['success' => false, 'message' => 'Cannot cancel this booking']);
-            exit;
+            jsonError('Cannot cancel this booking', 403);
         }
         $reason = trim($data['reason'] ?? '');
         db()->update("UPDATE bookings SET status='cancelled', cancelled_by='client', cancellation_reason=? WHERE id=?", [$reason, $bookingId]);
@@ -126,27 +109,22 @@ if ($method === 'POST') {
             "{$user['name']} cancelled booking {$booking['booking_ref']}.",
             APP_URL . '/provider/booking-detail.php?id=' . $bookingId);
 
-        echo json_encode(['success' => true, 'message' => 'Booking cancelled']);
-        exit;
+        jsonSuccess(['message' => 'Booking cancelled']);
     }
 
     if ($action === 'confirm' && isProvider()) {
         $profile = getProviderProfile($userId);
         $booking = $profile ? db()->fetch('SELECT * FROM bookings WHERE id = ? AND provider_id = ? AND status = ?', [$bookingId, $profile['id'], 'pending']) : null;
-        if (!$booking) { http_response_code(403); echo json_encode(['success' => false, 'message' => 'Not allowed']); exit; }
+        if (!$booking) { jsonError('Not allowed', 403); }
         db()->update("UPDATE bookings SET status='confirmed' WHERE id=?", [$bookingId]);
         db()->update('UPDATE provider_profiles SET total_bookings = total_bookings + 1 WHERE id = ?', [$profile['id']]);
         createNotification($booking['client_id'], NOTIF_BOOKING_CONFIRM, 'Booking Confirmed! 🎉',
             "Your booking for \"{$booking['event_title']}\" is confirmed!",
             APP_URL . '/client/booking-detail.php?id=' . $bookingId);
-        echo json_encode(['success' => true, 'message' => 'Booking confirmed']);
-        exit;
+        jsonSuccess(['message' => 'Booking confirmed']);
     }
 
-    http_response_code(400);
-    echo json_encode(['success' => false, 'message' => 'Invalid action or insufficient permissions']);
-    exit;
+    jsonError('Invalid action or insufficient permissions');
 }
 
-http_response_code(405);
-echo json_encode(['success' => false, 'message' => 'Method not allowed']);
+jsonError('Method not allowed', 405);

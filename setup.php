@@ -89,7 +89,7 @@ if ($step === 3 && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['admin_
                 db()->update('UPDATE users SET role = ?, is_active = 1 WHERE email = ?', ['admin', $aEmail]);
                 $success[] = 'Existing user promoted to admin.';
             } else {
-                $hash = password_hash($aPass, PASSWORD_BCRYPT, ['cost' => 12]);
+                $hash = hashPassword($aPass);
                 db()->insert(
                     'INSERT INTO users (name, email, password, role, is_verified, is_active) VALUES (?,?,?,?,1,1)',
                     [$aName, $aEmail, $hash, 'admin']

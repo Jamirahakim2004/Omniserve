@@ -1,9 +1,7 @@
 <?php
 require_once __DIR__ . '/../includes/functions.php';
 startSession();
-
-header('Content-Type: application/json');
-header('X-Content-Type-Options: nosniff');
+apiHeaders();
 
 $method = $_SERVER['REQUEST_METHOD'];
 $action = get('action', 'list');
@@ -12,9 +10,7 @@ $action = get('action', 'list');
 if ($method === 'GET') {
     $providerId = (int)get('provider_id');
     if (!$providerId) {
-        http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'provider_id required']);
-        exit;
+        jsonError('provider_id required');
     }
 
     $page   = max(1, (int)get('page', 1));
@@ -68,14 +64,11 @@ if ($method === 'GET') {
 // ── POST: submit review ──────────────────────────────────────────────────────
 if ($method === 'POST') {
     if (!isLoggedIn() || !isClient()) {
-        http_response_code(401);
-        echo json_encode(['success' => false, 'message' => 'Must be logged in as a client']);
-        exit;
+        jsonError('Must be logged in as a client', 401);
     }
 
-    $user   = currentUser();
-    $raw    = file_get_contents('php://input');
-    $data   = json_decode($raw, true) ?: $_POST;
+    $user = currentUser();
+    $data = parseRequestBody();
 
     $bookingId = (int)($data['booking_id'] ?? 0);
     $overall   = (int)($data['overall_rating'] ?? 0);
@@ -86,9 +79,7 @@ if ($method === 'POST') {
     $comment   = trim($data['comment'] ?? '');
 
     if (!$bookingId || $overall < 1 || $overall > 5) {
-        http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'booking_id and overall_rating (1–5) are required']);
-        exit;
+        jsonError('booking_id and overall_rating (1–5) are required');
     }
 
     $booking = db()->fetch(
@@ -96,15 +87,11 @@ if ($method === 'POST') {
         [$bookingId, $user['id']]
     );
     if (!$booking) {
-        http_response_code(403);
-        echo json_encode(['success' => false, 'message' => 'Booking not found or not completed']);
-        exit;
+        jsonError('Booking not found or not completed', 403);
     }
 
     if (db()->fetch('SELECT id FROM reviews WHERE booking_id = ?', [$bookingId])) {
-        http_response_code(409);
-        echo json_encode(['success' => false, 'message' => 'Review already submitted for this booking']);
-        exit;
+        jsonError('Review already submitted for this booking', 409);
     }
 
     $reviewId = db()->insert(
@@ -128,45 +115,36 @@ if ($method === 'POST') {
         "{$user['name']} left you a {$overall}-star review!",
         APP_URL . '/provider/bookings.php');
 
-    echo json_encode([
-        'success'   => true,
+    jsonSuccess([
         'review_id' => $reviewId,
         'message'   => 'Review submitted successfully',
     ]);
-    exit;
 }
 
 // ── PUT/PATCH: provider responds to review ───────────────────────────────────
 if ($method === 'PUT' || $method === 'PATCH') {
     if (!isLoggedIn() || !isProvider()) {
-        http_response_code(401);
-        echo json_encode(['success' => false, 'message' => 'Must be logged in as a provider']);
-        exit;
+        jsonError('Must be logged in as a provider', 401);
     }
 
-    $user    = currentUser();
-    $raw     = file_get_contents('php://input');
-    $data    = json_decode($raw, true) ?: [];
+    $user     = currentUser();
+    $data     = parseRequestBody();
     $reviewId = (int)($data['review_id'] ?? 0);
     $response = trim($data['response'] ?? '');
 
     if (!$reviewId || !$response) {
-        http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'review_id and response required']);
-        exit;
+        jsonError('review_id and response required');
     }
 
     $profile = getProviderProfile((int)$user['id']);
-    if (!$profile) { http_response_code(403); echo json_encode(['success'=>false,'message'=>'Provider profile not found']); exit; }
+    if (!$profile) { jsonError('Provider profile not found', 403); }
 
     $review = db()->fetch('SELECT * FROM reviews WHERE id = ? AND provider_id = ?', [$reviewId, $profile['id']]);
-    if (!$review) { http_response_code(404); echo json_encode(['success'=>false,'message'=>'Review not found']); exit; }
+    if (!$review) { jsonError('Review not found', 404); }
 
     db()->update('UPDATE reviews SET provider_response = ? WHERE id = ?', [$response, $reviewId]);
 
-    echo json_encode(['success' => true, 'message' => 'Response posted successfully']);
-    exit;
+    jsonSuccess(['message' => 'Response posted successfully']);
 }
 
-http_response_code(405);
-echo json_encode(['success' => false, 'message' => 'Method not allowed']);
+jsonError('Method not allowed', 405);

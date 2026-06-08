@@ -1,8 +1,7 @@
 <?php
 require_once __DIR__ . '/../includes/functions.php';
 
-header('Content-Type: application/json');
-header('X-Content-Type-Options: nosniff');
+apiHeaders();
 header('Access-Control-Allow-Origin: ' . APP_URL);
 
 $keyword  = trim(get('q'));

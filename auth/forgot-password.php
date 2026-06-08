@@ -51,7 +51,7 @@ if (isset($_GET['token'])) {
             } elseif ($pass !== $pass2) {
                 $error = 'Passwords do not match.';
             } else {
-                $hash = password_hash($pass, PASSWORD_BCRYPT, ['cost' => 12]);
+                $hash = hashPassword($pass);
                 db()->update('UPDATE users SET password = ?, reset_token = NULL, reset_expires = NULL WHERE id = ?', [$hash, $user['id']]);
                 $step = 'done';
             }

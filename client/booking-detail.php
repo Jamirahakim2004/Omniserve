@@ -51,20 +51,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'message') {
     verifyCsrf();
     $msg = trim(post('message_text'));
     if ($msg) {
-        db()->insert(
-            'INSERT INTO messages (booking_id, sender_id, receiver_id, message) VALUES (?,?,?,?)',
-            [$bookingId, $user['id'], $booking['provider_user_id'], $msg]
-        );
-        createNotification($booking['provider_user_id'], NOTIF_MESSAGE, 'New Message',
-            "{$user['name']} sent you a message about booking {$booking['booking_ref']}.",
-            APP_URL . '/provider/booking-detail.php?id=' . $bookingId
-        );
+        sendBookingMessage($bookingId, $user['id'], $booking['provider_user_id'], $msg, $user['name']);
         redirect(APP_URL . '/client/booking-detail.php?id=' . $bookingId . '#messages');
     }
 }
 
-// Mark messages as read
-db()->update('UPDATE messages SET is_read = 1 WHERE booking_id = ? AND receiver_id = ?', [$bookingId, $user['id']]);
+markMessagesRead($bookingId, $user['id']);
 
 $isDashboard = true;
 $pageTitle   = 'Booking ' . $booking['booking_ref'];

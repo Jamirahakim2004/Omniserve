@@ -78,10 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'message') {
         $msg = trim(post('message_text'));
         if ($msg) {
-            db()->insert('INSERT INTO messages (booking_id, sender_id, receiver_id, message) VALUES (?,?,?,?)',
-                [$bookingId, $user['id'], $booking['client_user_id'], $msg]);
-            createNotification($booking['client_user_id'], NOTIF_MESSAGE, 'New Message',
-                "{$user['name']} sent a message.", APP_URL . '/client/booking-detail.php?id=' . $bookingId);
+            sendBookingMessage($bookingId, $user['id'], $booking['client_user_id'], $msg, $user['name']);
         }
     }
     redirect(APP_URL . '/provider/booking-detail.php?id=' . $bookingId);
@@ -92,7 +89,7 @@ $messages = db()->fetchAll(
      WHERE m.booking_id = ? ORDER BY m.created_at ASC",
     [$bookingId]
 );
-db()->update('UPDATE messages SET is_read = 1 WHERE booking_id = ? AND receiver_id = ?', [$bookingId, $user['id']]);
+markMessagesRead($bookingId, $user['id']);
 
 $payment = db()->fetch('SELECT * FROM payments WHERE booking_id = ? ORDER BY created_at DESC LIMIT 1', [$bookingId]);
 $review  = db()->fetch('SELECT * FROM reviews WHERE booking_id = ?', [$bookingId]);
