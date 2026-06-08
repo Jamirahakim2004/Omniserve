@@ -18,6 +18,7 @@ $action    = get('action', 'list');
 
 // POST — send a message
 if ($method === 'POST') {
+    verifyCsrf();
     $raw  = file_get_contents('php://input');
     $data = json_decode($raw, true) ?: $_POST;
 

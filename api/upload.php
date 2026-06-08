@@ -17,6 +17,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
+verifyCsrf();
+
 $user   = currentUser();
 $userId = (int)$user['id'];
 $type   = post('type', 'media'); // avatar | cover | media

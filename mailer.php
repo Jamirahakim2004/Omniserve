@@ -25,15 +25,17 @@ function sendWelcomeEmailPHPMailer($toEmail, $toName, $role = "client") {
         $mail->Port       = 587;
 
         // Recipients
-        $mail->setFrom('jamirahakim05@gmail.com', 'jamila');
+        $fromEmail = $_ENV['GMAIL_USER'] ?? SMTP_FROM_EMAIL;
+        $mail->setFrom($fromEmail, APP_NAME);
         $mail->addAddress($toEmail, $toName);
 
         // Email content
+        $safeName = htmlspecialchars($toName, ENT_QUOTES, 'UTF-8');
         $mail->isHTML(true);
         $mail->Subject = 'Welcome! Registration Successful';
-        $mail->Body    = "<h2>Welcome, $toName!</h2>
+        $mail->Body    = "<h2>Welcome, {$safeName}!</h2>
                           <p>Your account has been created successfully.</p>";
-        $mail->AltBody = "Welcome $toName! Your account has been created.";
+        $mail->AltBody = "Welcome {$safeName}! Your account has been created.";
 
         $mail->send();
         return true;

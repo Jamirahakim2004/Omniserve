@@ -68,6 +68,9 @@ class Database {
     }
 
     public function count(string $table, string $where = '1=1', array $params = []): int {
+        if (!preg_match('/^[a-zA-Z0-9_]+(\s+[a-zA-Z0-9_]+)?(\s+JOIN\s+[a-zA-Z0-9_]+\s+[a-zA-Z0-9_]+\s+ON\s+[a-zA-Z0-9_.]+\s*=\s*[a-zA-Z0-9_.]+)*$/i', $table)) {
+            throw new \InvalidArgumentException('Invalid table expression');
+        }
         $row = $this->fetch("SELECT COUNT(*) as cnt FROM {$table} WHERE {$where}", $params);
         return (int)($row['cnt'] ?? 0);
     }
