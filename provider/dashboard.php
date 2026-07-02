@@ -10,15 +10,15 @@ $pid = (int)$profile['id'];
 
 // Stats
 $totalBookings    = db()->count('bookings', 'provider_id = ?', [$pid]);
-$pendingRequests  = db()->count('bookings', "provider_id = ? AND status = 'pending'", [$pid]);
-$confirmedEvents  = db()->count('bookings', "provider_id = ? AND status = 'confirmed'", [$pid]);
-$completedEvents  = db()->count('bookings', "provider_id = ? AND status = 'completed'", [$pid]);
+$pendingRequests  = db()->count('bookings', "provider_id = ? AND booking_status = 'pending'", [$pid]);
+$confirmedEvents  = db()->count('bookings', "provider_id = ? AND booking_status = 'confirmed'", [$pid]);
+$completedEvents  = db()->count('bookings', "provider_id = ? AND booking_status = 'completed'", [$pid]);
 $unreadMessages   = unreadMessageCount($userId);
 
 // Total earnings
 $earnings = db()->fetch(
     "SELECT SUM(p.amount) AS total FROM payments p JOIN bookings b ON b.id = p.booking_id
-     WHERE b.provider_id = ? AND b.status = 'completed' AND p.status = 'completed' AND p.payment_type = 'full'",
+     WHERE b.provider_id = ? AND b.booking_status = 'completed' AND p.status = 'completed' AND p.payment_type = 'full'",
     [$pid]
 );
 $totalEarned = (float)($earnings['total'] ?? 0);
@@ -29,7 +29,7 @@ $netEarnings = $totalEarned - $platformFee;
 $pendingBookings = db()->fetchAll(
     "SELECT b.*, u.name AS client_name, u.avatar AS client_avatar, u.email AS client_email
      FROM bookings b JOIN users u ON u.id = b.client_id
-     WHERE b.provider_id = ? AND b.status = 'pending'
+     WHERE b.provider_id = ? AND b.booking_status = 'pending'
      ORDER BY b.created_at DESC LIMIT 5",
     [$pid]
 );
@@ -38,7 +38,7 @@ $pendingBookings = db()->fetchAll(
 $upcoming = db()->fetchAll(
     "SELECT b.*, u.name AS client_name, u.avatar AS client_avatar
      FROM bookings b JOIN users u ON u.id = b.client_id
-     WHERE b.provider_id = ? AND b.status = 'confirmed' AND b.event_date >= CURDATE()
+     WHERE b.provider_id = ? AND b.booking_status = 'confirmed' AND b.event_date >= CURDATE()
      ORDER BY b.event_date ASC LIMIT 5",
     [$pid]
 );

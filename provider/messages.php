@@ -12,7 +12,7 @@ $activeBookingId = (int)get('booking_id');
 
 // All conversations for this provider
 $conversations = db()->fetchAll(
-    "SELECT b.id AS booking_id, b.booking_ref, b.event_title, b.status,
+    "SELECT b.id AS booking_id, b.booking_ref, b.event_title, b.booking_status,
             u.name AS other_name, u.avatar AS other_avatar,
             (SELECT message FROM messages WHERE booking_id = b.id ORDER BY created_at DESC LIMIT 1) AS last_msg,
             (SELECT created_at FROM messages WHERE booking_id = b.id ORDER BY created_at DESC LIMIT 1) AS last_time,

@@ -38,24 +38,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'region'           => trim(post('region')),
             'base_rate'        => (float)post('base_rate') ?: null,
             'rate_type'        => post('rate_type', 'per_event'),
+            'lipa_namba'       => trim(post('lipa_namba')),
+            'lipa_name'        => trim(post('lipa_name')),
         ];
 
         if (!array_key_exists($data['category'], PROVIDER_CATEGORIES)) $errors[] = 'Invalid category.';
-
-        // Avatar
-        if (!empty($_FILES['avatar']['name']) && $_FILES['avatar']['error'] === UPLOAD_ERR_OK) {
-            $av = uploadFile($_FILES['avatar'], 'avatars', ALLOWED_IMAGE_TYPES);
-            if ($av) {
-                // Delete old avatar if exists
-                $oldAvatar = $user['avatar'];
-                if ($oldAvatar && file_exists(UPLOAD_PATH . 'avatars/' . $oldAvatar)) {
-                    @unlink(UPLOAD_PATH . 'avatars/' . $oldAvatar);
-                }
-                db()->update('UPDATE users SET avatar = ? WHERE id = ?', [$av, $userId]);
-            } else {
-                $errors[] = 'Invalid avatar file. Please upload a valid image (JPG, PNG, WebP, GIF).';
-            }
-        }
 
         // Update user name/phone
         $name  = trim(post('name'));
@@ -157,7 +144,6 @@ $completionFields = [
     'Tagline'       => !empty($profile['tagline']),
     'City'          => !empty($profile['city']),
     'Base Rate'     => !empty($profile['base_rate']),
-    'Profile Photo' => !empty($user['avatar']),
 ];
 $completionDone = count(array_filter($completionFields));
 $completionTotal = count($completionFields);
@@ -226,14 +212,24 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
           </div>
 
-          <div class="form-group">
-            <label class="form-label">Profile Photo</label>
-            <div class="upload-area" data-input-id="avatarInput" style="padding:16px;">
-              <?php if ($user['avatar']): ?>
-              <img src="<?= avatarUrl($user['avatar'], $user['name']) ?>" style="width:60px;height:60px;border-radius:50%;margin:0 auto 8px;object-fit:cover;">
-              <?php endif; ?>
-              <p style="font-size:.82rem;">Click to change photo</p>
-              <input type="file" id="avatarInput" name="avatar" accept="image/*" style="display:none;">
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Lipa Namba (Till Number) <span class="req">*</span></label>
+              <input type="text"
+                     name="lipa_namba"
+                     class="form-control"
+                     value="<?= htmlspecialchars($profile['lipa_namba'] ?? '') ?>"
+                     placeholder="e.g. 123456"
+                     maxlength="20">
+              <small style="color:var(--muted);">Clients will use this number to pay you after the event</small>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Business Name on Till</label>
+              <input type="text"
+                     name="lipa_name"
+                     class="form-control"
+                     value="<?= htmlspecialchars($profile['lipa_name'] ?? '') ?>"
+                     placeholder="e.g. Cleopatra Events">
             </div>
           </div>
 

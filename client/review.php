@@ -10,7 +10,7 @@ $booking = db()->fetch(
      FROM bookings b
      JOIN provider_profiles pp ON pp.id = b.provider_id
      JOIN users u ON u.id = pp.user_id
-     WHERE b.id = ? AND b.client_id = ? AND b.status = 'completed'",
+     WHERE b.id = ? AND b.client_id = ? AND b.booking_status = 'completed'",
     [$bookingId, $user['id']]
 );
 if (!$booking) redirect(APP_URL . '/client/my-bookings.php');

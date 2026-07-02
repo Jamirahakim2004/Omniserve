@@ -6,7 +6,7 @@ class Database {
     private PDO $pdo;
 
     private function __construct() {
-        $dsn = sprintf('mysql:host=%s;dbname=%s;charset=%s', DB_HOST, DB_NAME, DB_CHARSET);
+        $dsn = sprintf('mysql:host=%s;dbname=%s;charset=%s;unix_socket=%s', DB_HOST, DB_NAME, DB_CHARSET, '/opt/lampp/var/mysql/mysql.sock');
         $opts = [
             PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,

@@ -126,7 +126,7 @@ CREATE TABLE IF NOT EXISTS bookings (
     requirements        TEXT,
     agreed_price        DECIMAL(10,2),
     deposit_amount      DECIMAL(10,2),
-    status              ENUM('pending','confirmed','declined','cancelled','completed') DEFAULT 'pending',
+    status              ENUM('pending','confirmed','in_progress','declined','cancelled','completed') DEFAULT 'pending',
     cancelled_by        ENUM('client','provider','admin'),
     cancellation_reason TEXT,
     admin_note          TEXT,

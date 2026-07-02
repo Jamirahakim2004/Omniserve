@@ -20,9 +20,9 @@ $net        = $gross - $commission;
 $bookingSummary = db()->fetch(
     "SELECT
         COUNT(*) AS total,
-        SUM(CASE WHEN status='completed' THEN 1 ELSE 0 END) AS completed,
-        SUM(CASE WHEN status='cancelled' THEN 1 ELSE 0 END) AS cancelled,
-        SUM(CASE WHEN status='pending'   THEN 1 ELSE 0 END) AS pending
+        SUM(CASE WHEN booking_status='completed' THEN 1 ELSE 0 END) AS completed,
+        SUM(CASE WHEN booking_status='cancelled' THEN 1 ELSE 0 END) AS cancelled,
+        SUM(CASE WHEN booking_status='pending'   THEN 1 ELSE 0 END) AS pending
      FROM bookings WHERE DATE(created_at) BETWEEN ? AND ?",
     [$from, $to]
 );

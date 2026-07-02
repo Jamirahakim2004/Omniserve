@@ -12,9 +12,9 @@ $stats = [
     'approved_prov'   => db()->count('provider_profiles', 'is_approved = 1'),
     'pending_prov'    => db()->count('provider_profiles', 'is_approved = 0'),
     'total_bookings'  => db()->count('bookings', '1=1'),
-    'pending_book'    => db()->count('bookings', "status = 'pending'"),
-    'confirmed_book'  => db()->count('bookings', "status = 'confirmed'"),
-    'completed_book'  => db()->count('bookings', "status = 'completed'"),
+    'pending_book'    => db()->count('bookings', "booking_status = 'pending'"),
+    'confirmed_book'  => db()->count('bookings', "booking_status = 'confirmed'"),
+    'completed_book'  => db()->count('bookings', "booking_status = 'completed'"),
     'total_appointments' => db()->count('consultation_appointments', '1=1'),
     'pending_appointments' => db()->count('consultation_appointments', "status = 'pending'"),
     'confirmed_appointments' => db()->count('consultation_appointments', "status = 'confirmed'"),
@@ -124,7 +124,7 @@ require_once __DIR__ . '/../includes/header.php';
           <td style="font-size:.85rem;"><?= clean($b['client_name']) ?></td>
           <td style="font-size:.85rem;"><?= clean($b['provider_name']) ?></td>
           <td style="font-size:.8rem;"><?= dateHuman($b['event_date']) ?></td>
-          <td><?= statusBadge($b['status']) ?></td>
+          <td><?= statusBadge($b['booking_status']) ?></td>
         </tr>
         <?php endforeach; ?>
         </tbody>
@@ -184,7 +184,7 @@ if (sCtx) {
     type: 'doughnut',
     data: {
       labels: ['Pending','Confirmed','Completed','Cancelled'],
-      datasets: [{ data: [<?= $stats['pending_book'] ?>,<?= $stats['confirmed_book'] ?>,<?= $stats['completed_book'] ?>,<?= db()->count('bookings',"status='cancelled'") ?>], backgroundColor: ['#F59E0B','#10B981','#3B82F6','#6B7280'], borderWidth: 0 }]
+      datasets: [{ data: [<?= $stats['pending_book'] ?>,<?= $stats['confirmed_book'] ?>,<?= $stats['completed_book'] ?>,<?= db()->count('bookings',"booking_status='cancelled'") ?>], backgroundColor: ['#F59E0B','#10B981','#3B82F6','#6B7280'], borderWidth: 0 }]
     },
     options: { responsive: true, maintainAspectRatio: false, cutout: '65%', plugins: { legend: { position: 'right' } } }
   });

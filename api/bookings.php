@@ -58,7 +58,7 @@ if ($method === 'GET') {
     }
 
     if ($status !== 'all' && array_key_exists($status, BOOKING_STATUSES)) {
-        $where   .= ' AND b.status = ?';
+        $where   .= ' AND b.booking_status = ?';
         $params[] = $status;
     }
 
@@ -66,7 +66,7 @@ if ($method === 'GET') {
     $bookings = db()->fetchAll(
         "SELECT b.id, b.booking_ref, b.event_title, b.event_date, b.event_time,
                 b.event_duration, b.event_location, b.event_type, b.agreed_price,
-                b.deposit_amount, b.status, b.created_at,
+                b.deposit_amount, b.booking_status, b.created_at,
                 uc.name AS client_name, uc.avatar AS client_avatar,
                 up.name AS provider_name, up.avatar AS provider_avatar, pp.category
          FROM bookings b
@@ -113,7 +113,7 @@ if ($method === 'POST') {
 
     if ($action === 'cancel') {
         $booking = db()->fetch('SELECT * FROM bookings WHERE id = ? AND client_id = ?', [$bookingId, $userId]);
-        if (!$booking || !in_array($booking['status'], ['pending','confirmed'])) {
+        if (!$booking || !in_array($booking['booking_status'], ['pending','confirmed'])) {
             http_response_code(403);
             echo json_encode(['success' => false, 'message' => 'Cannot cancel this booking']);
             exit;
@@ -132,9 +132,9 @@ if ($method === 'POST') {
 
     if ($action === 'confirm' && isProvider()) {
         $profile = getProviderProfile($userId);
-        $booking = $profile ? db()->fetch('SELECT * FROM bookings WHERE id = ? AND provider_id = ? AND status = ?', [$bookingId, $profile['id'], 'pending']) : null;
+        $booking = $profile ? db()->fetch('SELECT * FROM bookings WHERE id = ? AND provider_id = ? AND booking_status = ?', [$bookingId, $profile['id'], 'pending']) : null;
         if (!$booking) { http_response_code(403); echo json_encode(['success' => false, 'message' => 'Not allowed']); exit; }
-        db()->update("UPDATE bookings SET status='confirmed' WHERE id=?", [$bookingId]);
+        db()->update("UPDATE bookings SET booking_status='confirmed' WHERE id=?", [$bookingId]);
         db()->update('UPDATE provider_profiles SET total_bookings = total_bookings + 1 WHERE id = ?', [$profile['id']]);
         createNotification($booking['client_id'], NOTIF_BOOKING_CONFIRM, 'Booking Confirmed! 🎉',
             "Your booking for \"{$booking['event_title']}\" is confirmed!",

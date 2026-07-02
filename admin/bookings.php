@@ -8,7 +8,7 @@ $page    = max(1, (int)get('page', 1));
 
 $where  = ['1=1'];
 $params = [];
-if ($status !== 'all' && array_key_exists($status, BOOKING_STATUSES)) { $where[] = 'b.status = ?'; $params[] = $status; }
+if ($status !== 'all' && array_key_exists($status, BOOKING_STATUSES)) { $where[] = 'b.booking_status = ?'; $params[] = $status; }
 if ($search) {
     $where[] = '(b.booking_ref LIKE ? OR b.event_title LIKE ? OR uc.name LIKE ? OR up.name LIKE ?)';
     $s = "%{$search}%"; $params = array_merge($params, [$s,$s,$s,$s]);
@@ -33,8 +33,8 @@ $bookings = db()->fetchAll(
 
 // Status counts
 $counts = [];
-foreach (['all','pending','confirmed','completed','cancelled','declined'] as $s) {
-    $w = $s === 'all' ? '1=1' : "status = '$s'";
+foreach (['all','pending','confirmed','completed','cancelled'] as $s) {
+    $w = $s === 'all' ? '1=1' : "booking_status = '$s'";
     $counts[$s] = db()->count('bookings', $w);
 }
 
@@ -104,7 +104,7 @@ require_once __DIR__ . '/../includes/header.php';
         <td style="font-size:.85rem;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><?= clean($b['event_title']) ?></td>
         <td style="font-size:.82rem;white-space:nowrap;"><?= dateHuman($b['event_date']) ?></td>
         <td style="font-weight:700;font-size:.85rem;"><?= $b['agreed_price'] ? money((float)$b['agreed_price']) : '—' ?></td>
-        <td><?= statusBadge($b['status']) ?></td>
+        <td><?= statusBadge($b['booking_status']) ?></td>
         <td>
           <a href="<?= APP_URL ?>/admin/booking-detail.php?id=<?= $b['id'] ?>" class="btn btn-ghost btn-sm">View</a>
         </td>

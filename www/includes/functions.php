@@ -152,9 +152,17 @@ function generateBookingRef(): string {
 
 // ─── Avatar URL ──────────────────────────────────────────────
 function avatarUrl(?string $avatar, string $name = ''): string {
-    if ($avatar && file_exists(UPLOAD_PATH . 'avatars/' . $avatar)) {
-        return UPLOAD_URL . 'avatars/' . $avatar;
+    if ($avatar) {
+        $avatarPath = ltrim($avatar, '/');
+        if (str_starts_with($avatarPath, 'uploads/avatars/')) {
+            $avatarPath = substr($avatarPath, strlen('uploads/'));
+        }
+
+        if (file_exists(UPLOAD_PATH . $avatarPath)) {
+            return UPLOAD_URL . $avatarPath;
+        }
     }
+
     $initials = urlencode(substr($name, 0, 2));
     return "https://ui-avatars.com/api/?name={$initials}&background=7C3AED&color=fff&size=128";
 }

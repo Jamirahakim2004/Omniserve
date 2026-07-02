@@ -10,7 +10,7 @@ $page   = max(1, (int)get('page', 1));
 $where  = ['b.client_id = ?'];
 $params = [$userId];
 if ($status !== 'all' && array_key_exists($status, BOOKING_STATUSES)) {
-    $where[] = 'b.status = ?';
+    $where[] = 'b.booking_status = ?';
     $params[] = $status;
 }
 $whereStr = implode(' AND ', $where);
@@ -31,8 +31,8 @@ $bookings = db()->fetchAll(
 
 // Tab counts
 $counts = [];
-foreach (['all', 'pending', 'confirmed', 'completed', 'cancelled', 'declined'] as $s) {
-    $w = $s === 'all' ? 'client_id = ?' : 'client_id = ? AND status = ?';
+foreach (['all', 'pending', 'confirmed', 'completed', 'cancelled'] as $s) {
+    $w = $s === 'all' ? 'client_id = ?' : 'client_id = ? AND booking_status = ?';
     $p = $s === 'all' ? [$userId] : [$userId, $s];
     $counts[$s] = db()->count('bookings', $w, $p);
 }
@@ -57,7 +57,6 @@ require_once __DIR__ . '/../includes/header.php';
     'confirmed' => 'Confirmed',
     'completed' => 'Completed',
     'cancelled' => 'Cancelled',
-    'declined'  => 'Declined',
   ] as $s => $label): ?>
   <a href="?status=<?= $s ?>" class="tab-btn <?= $status === $s ? 'active' : '' ?>" style="text-decoration:none;">
     <?= $label ?> <span class="badge badge-<?= $status === $s ? 'primary' : 'dark' ?>" style="font-size:.7rem;"><?= $counts[$s] ?></span>
@@ -111,14 +110,31 @@ require_once __DIR__ . '/../includes/header.php';
           </td>
           <td style="font-size:.82rem;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><?= clean($b['event_location']) ?></td>
           <td style="font-weight:700;font-size:.88rem;"><?= $b['agreed_price'] ? money($b['agreed_price']) : '—' ?></td>
-          <td><?= statusBadge($b['status']) ?></td>
+          <td>
+            <?php
+            // Calculate event end time (start time + duration in hours)
+            $eventStart = strtotime($b['event_date'] . ' ' . $b['event_time']);
+            $eventEnd = strtotime('+' . $b['event_duration'] . ' hours', $eventStart);
+            $eventPassed = time() > $eventEnd;
+            $badge = match($b['payment_status'] ?? 'unpaid') {
+                'unpaid' => $eventPassed
+                    ? '<span class="badge badge-warning">⏳ Pending Completion</span>'
+                    : '<span class="badge badge-info">📅 Upcoming</span>',
+                'payment_submitted' => '<span class="badge badge-warning">⌛ Awaiting Confirmation</span>',
+                'confirmed' => '<span class="badge badge-success">✅ Completed</span>',
+                'disputed' => '<span class="badge badge-danger">⚠️ Payment Disputed</span>',
+                default => '<span class="badge badge-secondary">Unknown</span>'
+            };
+            echo $badge;
+            ?>
+          </td>
           <td>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <a href="<?= APP_URL ?>/client/booking-detail.php?id=<?= $b['id'] ?>" class="btn btn-ghost btn-sm">View</a>
-              <?php if ($b['status'] === 'completed' && !db()->fetch('SELECT id FROM reviews WHERE booking_id = ?', [$b['id']])): ?>
+              <?php if ($b['booking_status'] === 'completed' && !db()->fetch('SELECT id FROM reviews WHERE booking_id = ?', [$b['id']])): ?>
               <a href="<?= APP_URL ?>/client/review.php?booking_id=<?= $b['id'] ?>" class="btn btn-secondary btn-sm">Review</a>
               <?php endif; ?>
-              <?php if (in_array($b['status'], ['pending','confirmed'])): ?>
+              <?php if (in_array($b['booking_status'], ['pending','confirmed'])): ?>
               <a href="<?= APP_URL ?>/client/messages.php?booking_id=<?= $b['id'] ?>" class="btn btn-outline btn-sm">Message</a>
               <?php endif; ?>
             </div>

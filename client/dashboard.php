@@ -7,8 +7,8 @@ $userId = (int)$user['id'];
 
 // Stats
 $totalBookings    = db()->count('bookings', 'client_id = ?', [$userId]);
-$pendingBookings  = db()->count('bookings', 'client_id = ? AND status = ?', [$userId, 'pending']);
-$completedEvents  = db()->count('bookings', 'client_id = ? AND status = ?', [$userId, 'completed']);
+$pendingBookings  = db()->count('bookings', 'client_id = ? AND booking_status = ?', [$userId, 'pending']);
+$completedEvents  = db()->count('bookings', 'client_id = ? AND booking_status = ?', [$userId, 'completed']);
 $unreadMessages   = unreadMessageCount($userId);
 
 // Upcoming bookings (next 30 days)
@@ -17,7 +17,7 @@ $upcomingBookings = db()->fetchAll(
      FROM bookings b
      JOIN provider_profiles pp ON pp.id = b.provider_id
      JOIN users u ON u.id = pp.user_id
-     WHERE b.client_id = ? AND b.status IN ('pending','confirmed') AND b.event_date >= CURDATE()
+     WHERE b.client_id = ? AND b.booking_status IN ('pending','confirmed') AND b.event_date >= CURDATE()
      ORDER BY b.event_date ASC LIMIT 5",
     [$userId]
 );
@@ -111,7 +111,7 @@ require_once __DIR__ . '/../includes/header.php';
             </td>
             <td style="font-size:.88rem;"><?= clean($b['event_title']) ?></td>
             <td style="font-size:.85rem;white-space:nowrap;"><?= dateHuman($b['event_date']) ?><br><span style="color:var(--muted);"><?= timeHuman($b['event_time']) ?></span></td>
-            <td><?= statusBadge($b['status']) ?></td>
+            <td><?= statusBadge($b['booking_status']) ?></td>
             <td><a href="<?= APP_URL ?>/client/booking-detail.php?id=<?= $b['id'] ?>" class="btn btn-ghost btn-sm">View</a></td>
           </tr>
           <?php endforeach; ?>
@@ -143,7 +143,7 @@ require_once __DIR__ . '/../includes/header.php';
             <td style="font-size:.85rem;"><?= clean(truncate($b['event_title'],40)) ?></td>
             <td style="font-size:.82rem;color:var(--muted);"><?= dateHuman($b['event_date']) ?></td>
             <td style="font-size:.88rem;font-weight:600;"><?= $b['agreed_price'] ? money($b['agreed_price']) : '—' ?></td>
-            <td><?= statusBadge($b['status']) ?></td>
+            <td><?= statusBadge($b['booking_status']) ?></td>
           </tr>
           <?php endforeach; ?>
           </tbody>

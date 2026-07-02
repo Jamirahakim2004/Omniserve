@@ -8,12 +8,12 @@ define('APP_VERSION', '1.0.0');
 // Database
 define('DB_HOST', 'localhost');
 define('DB_NAME', 'jamila_db');
-define('DB_USER', 'root');
-define('DB_PASS', '');
+define('DB_USER', 'jamila_user');
+define('DB_PASS', 'JamilaSecure2024');
 define('DB_CHARSET', 'utf8mb4');
 
 // File Uploads
-define('UPLOAD_PATH', dirname(__DIR__) . '/uploads/');
+define('UPLOAD_PATH', '/opt/lampp/htdocs/jamila/uploads/');
 define('UPLOAD_URL', APP_URL . '/uploads/');
 define('MAX_FILE_SIZE', 10 * 1024 * 1024); // 10MB
 define('ALLOWED_IMAGE_TYPES', ['image/jpeg', 'image/png', 'image/webp', 'image/gif']);

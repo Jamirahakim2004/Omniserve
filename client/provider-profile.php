@@ -42,7 +42,7 @@ $ratingBreakdown = db()->fetch(
 $existingBooking = null;
 if (isLoggedIn() && isClient()) {
     $existingBooking = db()->fetch(
-        "SELECT id FROM bookings WHERE client_id = ? AND provider_id = ? AND status IN ('pending','confirmed')",
+        "SELECT id FROM bookings WHERE client_id = ? AND provider_id = ? AND booking_status IN ('pending','confirmed')",
         [(int)currentUser()['id'], $id]
     );
 }

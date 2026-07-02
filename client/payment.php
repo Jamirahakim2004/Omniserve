@@ -2,172 +2,227 @@
 require_once __DIR__ . '/../includes/functions.php';
 requireRole('client');
 
-$user      = currentUser();
-$bookingId = (int)get('booking_id');
+$user = currentUser();
+$bookingId = (int)get('id');
+
+// Security check - must come from booking detail page
+if (!isset($_SESSION['payment_booking_id']) || $_SESSION['payment_booking_id'] != $bookingId) {
+    flash('error', 'Please complete the event from your booking detail page first.');
+    redirect(APP_URL . '/client/my-bookings.php');
+}
 
 $booking = db()->fetch(
-    "SELECT b.*, u.name AS provider_name, u.avatar AS provider_avatar, pp.category
+    "SELECT b.*, u.name AS provider_name, u.avatar AS provider_avatar, u.email AS provider_email, u.phone AS provider_phone,
+            u.id AS provider_user_id, pp.category, pp.city, pp.lipa_namba, pp.lipa_name
      FROM bookings b
      JOIN provider_profiles pp ON pp.id = b.provider_id
      JOIN users u ON u.id = pp.user_id
-     WHERE b.id = ? AND b.client_id = ? AND b.status = 'confirmed'",
+     WHERE b.id = ? AND b.client_id = ?",
     [$bookingId, $user['id']]
 );
-if (!$booking) redirect(APP_URL . '/client/my-bookings.php');
 
-// Already paid?
-$existingPay = db()->fetch(
-    "SELECT * FROM payments WHERE booking_id = ? AND status = 'completed'",
-    [$bookingId]
-);
+if (!$booking) {
+    flash('error', 'Booking not found.');
+    redirect(APP_URL . '/client/my-bookings.php');
+}
 
 $errors = [];
-$fullAmt    = (float)$booking['agreed_price'];
-$remaining  = $existingPay ? max(0, $fullAmt - (float)$existingPay['amount']) : $fullAmt;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrf();
-    $method = post('payment_method');
-    $amount = (float)post('amount');
-    $type   = post('payment_type', 'deposit');
 
-    $allowedMethods = ['mobile_money', 'card', 'bank_transfer'];
-    if (!in_array($method, $allowedMethods)) $errors[] = 'Please select a payment method.';
-    if ($amount <= 0) $errors[] = 'Invalid payment amount.';
+    // Validate payment screenshot — accept ALL common image formats
+    if (isset($_FILES['payment_screenshot']) && $_FILES['payment_screenshot']['error'] === UPLOAD_ERR_OK) {
+
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        $mimeType = finfo_file($finfo, $_FILES['payment_screenshot']['tmp_name']);
+        finfo_close($finfo);
+
+        $allowedMimes = [
+            'image/jpeg'    => 'jpg',
+            'image/jpg'     => 'jpg',
+            'image/png'     => 'png',
+            'image/webp'    => 'webp',
+            'image/gif'     => 'gif',
+            'image/bmp'     => 'bmp',
+            'image/tiff'    => 'tiff',
+            'image/heic'    => 'heic',
+            'image/heif'    => 'heif',
+            'image/svg+xml' => 'svg',
+        ];
+
+        if (!isset($allowedMimes[$mimeType])) {
+            $errors[] = 'Unsupported file type (' . $mimeType . '). Please upload JPG, PNG, WebP, GIF or BMP';
+        } elseif ($_FILES['payment_screenshot']['size'] > 10 * 1024 * 1024) {
+            $errors[] = 'File too large. Maximum 10MB allowed';
+        } else {
+            $ext = $allowedMimes[$mimeType];
+            $uploadDir = '/opt/lampp/htdocs/jamila/uploads/payment_proofs/';
+
+            if (!is_dir($uploadDir)) {
+                mkdir($uploadDir, 0755, true);
+            }
+
+            $filename = 'proof_' . $bookingId . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+            $fullPath = $uploadDir . $filename;
+            $relativePath = 'uploads/payment_proofs/' . $filename;
+
+            if (move_uploaded_file($_FILES['payment_screenshot']['tmp_name'], $fullPath)) {
+                chmod($fullPath, 0644);
+                $screenshotFile = $relativePath;
+            } else {
+                $errors[] = 'Failed to save file. Please try again.';
+                error_log('Payment proof upload failed. Dir: ' . $uploadDir . ' File: ' . $fullPath);
+            }
+        }
+    } else {
+        $uploadError = $_FILES['payment_screenshot']['error'] ?? 4;
+        $uploadErrors = [
+            1 => 'File too large (server limit)',
+            2 => 'File too large (form limit)',
+            3 => 'File partially uploaded',
+            4 => 'No file selected',
+            6 => 'Missing temp folder',
+            7 => 'Cannot write to disk',
+        ];
+        $errors[] = $uploadErrors[$uploadError] ?? 'Upload error code ' . $uploadError;
+    }
 
     if (empty($errors)) {
-        // Simulate payment (in production: integrate M-Pesa/Stripe/etc.)
-        $txnId    = 'TXN-' . strtoupper(uniqid());
-        $payId    = db()->insert(
-            "INSERT INTO payments (booking_id, amount, payment_type, payment_method, transaction_id, status, paid_at)
-             VALUES (?,?,?,?,?,'completed',NOW())",
-            [$bookingId, $amount, $type, $method, $txnId]
+        // Update booking
+        db()->update(
+            "UPDATE bookings SET payment_status = 'payment_submitted', payment_screenshot = ?, payment_submitted_at = NOW() WHERE id = ?",
+            [$screenshotFile, $bookingId]
         );
 
         // Notify provider
-        $providerUser = db()->fetch(
-            'SELECT u.id FROM provider_profiles pp JOIN users u ON u.id = pp.user_id WHERE pp.id = ?',
-            [$booking['provider_id']]
+        createNotification(
+            $booking['provider_user_id'],
+            NOTIF_PAYMENT,
+            'Payment Proof Submitted',
+            "Client {$user['name']} has submitted payment proof for booking {$booking['booking_ref']}. Please verify and confirm.",
+            APP_URL . '/provider/booking-detail.php?id=' . $bookingId
         );
-        if ($providerUser) {
-            createNotification(
-                $providerUser['id'],
-                NOTIF_PAYMENT,
-                'Payment Received 💰',
-                "Payment of " . money($amount) . " received for booking {$booking['booking_ref']}.",
-                APP_URL . '/provider/booking-detail.php?id=' . $bookingId
-            );
-        }
 
-        flash('success', "Payment of " . money($amount) . " confirmed! Transaction ID: {$txnId}");
-        redirect(APP_URL . '/client/booking-detail.php?id=' . $bookingId);
+        // Clear session
+        unset($_SESSION['payment_booking_id']);
+        unset($_SESSION['payment_booking_ref']);
+
+        flash('success', 'Payment proof submitted successfully!');
+        redirect(APP_URL . '/client/payment-waiting.php?id=' . $bookingId);
     }
 }
 
-$isDashboard = false;
-$pageTitle   = 'Pay for Booking';
+$isDashboard = true;
+$pageTitle = 'Pay for Your Event';
 require_once __DIR__ . '/../includes/header.php';
 ?>
 
-<div class="container" style="max-width:820px;padding-top:40px;padding-bottom:60px;">
-  <div class="mb-24">
-    <a href="<?= APP_URL ?>/client/booking-detail.php?id=<?= $bookingId ?>" style="color:var(--muted);font-size:.9rem;"><i class="fa fa-arrow-left"></i> Back to booking</a>
+<div class="page-header">
+  <div>
+    <h2>Pay for Your Event</h2>
+    <p>Complete payment via Lipa Namba</p>
   </div>
+  <div class="page-actions">
+    <a href="<?= APP_URL ?>/client/booking-detail.php?id=<?= $bookingId ?>" class="btn btn-ghost"><i class="fa fa-arrow-left"></i> Back to Booking</a>
+  </div>
+</div>
 
-  <h2 style="margin-bottom:6px;">Complete Payment</h2>
-  <p style="color:var(--muted);margin-bottom:32px;">Secure your booking for <strong><?= clean($booking['event_title']) ?></strong> on <?= dateHuman($booking['event_date']) ?>.</p>
+<?php if (!empty($errors)): ?>
+<div class="alert alert-danger"><ul style="margin:0;padding-left:18px;"><?php foreach ($errors as $e): ?><li><?= clean($e) ?></li><?php endforeach; ?></ul></div>
+<?php endif; ?>
 
-  <?php if (!empty($errors)): ?>
-  <div class="alert alert-danger"><ul style="margin:0;padding-left:18px;"><?php foreach ($errors as $e): ?><li><?= clean($e) ?></li><?php endforeach; ?></ul></div>
-  <?php endif; ?>
-
-  <?php if ($existingPay): ?>
-  <div class="alert alert-success"><i class="fa fa-check-circle"></i> Deposit of <?= money((float)$existingPay['amount']) ?> already paid. Remaining balance: <strong><?= money($remaining) ?></strong></div>
-  <?php endif; ?>
-
-  <div style="display:grid;grid-template-columns:1fr 300px;gap:24px;" class="pay-grid">
-    <div class="card">
+<div style="display:grid;grid-template-columns:1fr 400px;gap:24px;" class="payment-grid">
+  <!-- Payment Instructions -->
+  <div>
+    <div class="card mb-16">
+      <div class="card-header"><h4>📱 Pay via Lipa Namba</h4></div>
       <div class="card-body">
-        <form method="POST">
-          <?= csrfField() ?>
-
-          <!-- Payment type -->
-          <div class="form-group">
-            <label class="form-label">Payment Type</label>
-            <div style="display:grid;grid-template-columns:1fr;gap:12px;">
-              <label style="border:2px solid var(--primary);border-radius:var(--radius-sm);padding:14px;cursor:pointer;display:flex;gap:10px;align-items:center;">
-                <input type="radio" name="payment_type" value="full" checked style="display:none;">
-                <div>
-                  <div style="font-weight:700;">Full Payment</div>
-                </div>
-              </label>
-            </div>
-          </div>
-
-          <!-- Amount -->
-          <div class="form-group">
-            <label class="form-label">Amount (TZS) <span class="req">*</span></label>
-            <div class="input-group">
-              <i class="fa fa-dollar-sign input-group-icon"></i>
-              <input type="number" name="amount" id="amountInput" class="form-control" required>
-            </div>
-          </div>
-
-          <!-- Payment method -->
-          <div class="form-group">
-            <label class="form-label">Payment Method <span class="req">*</span></label>
-            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
-              <?php foreach ([
-                ['mobile_money', '📱', 'M-Pesa',       'Lipa na M-Pesa'],
-                ['card',         '💳', 'Card',          'Visa / Mastercard'],
-                ['bank_transfer','🏦', 'Bank Transfer', 'Direct bank deposit'],
-              ] as [$val, $icon, $label, $sub]): ?>
-              <label style="border:2px solid var(--border);border-radius:var(--radius-sm);padding:12px 10px;cursor:pointer;text-align:center;transition:border-color .2s;" onclick="document.getElementById('method_<?= $val ?>').checked=true;this.parentElement.querySelectorAll('label').forEach(l=>l.style.borderColor='var(--border)');this.style.borderColor='var(--primary)';">
-                <input type="radio" name="payment_method" id="method_<?= $val ?>" value="<?= $val ?>" style="display:none;" <?= $val==='mobile_money'?'checked':'' ?>>
-                <div style="font-size:1.6rem;"><?= $icon ?></div>
-                <div style="font-weight:700;font-size:.85rem;"><?= $label ?></div>
-                <div style="font-size:.72rem;color:var(--muted);"><?= $sub ?></div>
-              </label>
-              <?php endforeach; ?>
-            </div>
-          </div>
-
-          <!-- M-Pesa instructions -->
-          <div id="mpesaInstructions" class="form-group" style="background:#F0FDF4;border-radius:var(--radius-sm);padding:14px;">
-            <p style="font-weight:600;font-size:.88rem;margin-bottom:8px;color:#065F46;">M-Pesa Instructions:</p>
-            <ol style="font-size:.83rem;color:#047857;padding-left:18px;margin:0;line-height:1.8;">
-              <li>Go to M-Pesa → Lipa na M-Pesa → Pay Bill</li>
-              <li>Business Number: <strong><?= setting('mpesa_paybill', '174379') ?></strong></li>
-              <li>Account Number: <strong><?= setting('mpesa_account', 'Jamila') ?></strong></li>
-              <li>Amount: <strong id="displayAmount">Enter amount above</strong></li>
-              <li>Enter your M-Pesa PIN and confirm</li>
+        <div style="background:var(--light);padding:20px;border-radius:8px;border:1px solid var(--border);">
+          <div style="font-size:.9rem;color:var(--muted);margin-bottom:8px;">Provider</div>
+          <div style="font-size:1.1rem;font-weight:700;margin-bottom:16px;"><?= clean($booking['provider_name']) ?></div>
+          
+          <div style="font-size:.9rem;color:var(--muted);margin-bottom:8px;">Till Number</div>
+          <div style="font-size:1.5rem;font-weight:700;color:#7C3AED;margin-bottom:16px;"><?= clean($booking['lipa_namba']) ?></div>
+          
+          <?php if ($booking['lipa_name']): ?>
+          <div style="font-size:.9rem;color:var(--muted);margin-bottom:8px;">Business Name</div>
+          <div style="font-size:1.1rem;font-weight:600;margin-bottom:16px;"><?= clean($booking['lipa_name']) ?></div>
+          <?php endif; ?>
+          
+          <div style="margin-top:20px;padding-top:20px;border-top:1px solid var(--border);">
+            <div style="font-weight:600;margin-bottom:12px;">Steps to pay:</div>
+            <ol style="margin:0;padding-left:18px;line-height:1.8;">
+              <li>Open M-Pesa, Airtel Money, or Tigo Pesa</li>
+              <li>Select "Lipa na M-Pesa" or "Pay Bill"</li>
+              <li>Enter Till Number: <strong><?= htmlspecialchars($booking['lipa_namba'] ?? 'Contact provider for till number') ?></strong></li>
+              <li>Enter Amount: <strong><?= money((float)$booking['agreed_price']) ?></strong></li>
+              <li>Complete payment and save the screenshot</li>
             </ol>
-            <p style="font-size:.78rem;color:var(--muted);margin-top:10px;">After payment, click "Confirm Payment" below to record your transaction.</p>
           </div>
-
-          <button type="submit" class="btn btn-secondary btn-block btn-lg"><i class="fa fa-lock"></i> Confirm Payment</button>
-          <p style="font-size:.78rem;color:var(--muted);text-align:center;margin-top:8px;"><i class="fa fa-shield-alt"></i> Secured by Jamila · All transactions are encrypted</p>
+        </div>
+      </div>
+    </div>
+    
+    <div class="card">
+      <div class="card-header"><h4>📸 Upload Payment Screenshot</h4></div>
+      <div class="card-body">
+        <form method="POST" enctype="multipart/form-data">
+          <?= csrfField() ?>
+          
+          <div class="form-group">
+            <label class="form-label">Payment Screenshot <span class="req">*</span></label>
+            <div class="upload-area" data-input-id="screenshotInput" style="padding:30px;text-align:center;">
+              <i class="fa fa-camera" style="font-size:2rem;margin-bottom:12px;display:block;color:var(--muted);"></i>
+              <p style="font-size:.9rem;">Click to upload or drag & drop</p>
+              <p style="font-size:.82rem;color:var(--muted);">JPG, PNG, WebP — Max 10MB</p>
+              <input type="file" id="screenshotInput" name="payment_screenshot" accept="image/*" style="display:none;" required>
+            </div>
+          </div>
+          
+          <button type="submit" class="btn btn-primary" style="width:100%;">
+            <i class="fa fa-check"></i> I Have Paid - Submit Proof
+          </button>
         </form>
       </div>
     </div>
-
-    <!-- Summary -->
-    <div>
-      <div class="card" style="position:sticky;top:90px;">
-        <div class="card-body">
-          <img src="<?= avatarUrl($booking['provider_avatar'], $booking['provider_name']) ?>" style="width:60px;height:60px;border-radius:50%;object-fit:cover;margin-bottom:10px;">
-          <h4 style="margin-bottom:2px;"><?= clean($booking['provider_name']) ?></h4>
-          <p style="font-size:.83rem;color:var(--muted);margin-bottom:16px;"><?= categoryLabel($booking['category']) ?></p>
-          <div class="divider"></div>
-          <div style="font-size:.85rem;display:flex;flex-direction:column;gap:10px;">
-            <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Event</span><span style="font-weight:600;text-align:right;max-width:150px;"><?= clean(truncate($booking['event_title'],25)) ?></span></div>
-            <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Date</span><strong><?= dateHuman($booking['event_date']) ?></strong></div>
-            <div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Total Price</span><strong><?= money($fullAmt) ?></strong></div>
-            <?php if ($existingPay): ?>
-            <div style="display:flex;justify-content:space-between;color:var(--success);"><span>Paid</span><strong>- <?= money((float)$existingPay['amount']) ?></strong></div>
-            <?php endif; ?>
-            <div class="divider"></div>
-            <div style="display:flex;justify-content:space-between;font-size:1rem;"><span style="font-weight:700;">Balance Due</span><strong style="color:var(--primary);font-size:1.2rem;"><?= money($remaining) ?></strong></div>
+  </div>
+  
+  <!-- Booking Summary -->
+  <div>
+    <div class="card">
+      <div class="card-header"><h4>📋 Booking Summary</h4></div>
+      <div class="card-body">
+        <div style="display:flex;gap:12px;align-items:center;margin-bottom:16px;">
+          <img src="<?= avatarUrl($booking['provider_avatar'], $booking['provider_name']) ?>" style="width:48px;height:48px;border-radius:50%;object-fit:cover;">
+          <div>
+            <div style="font-weight:600;"><?= clean($booking['provider_name']) ?></div>
+            <div style="font-size:.82rem;color:var(--muted);"><?= categoryLabel($booking['category']) ?></div>
+          </div>
+        </div>
+        
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div style="display:flex;justify-content:space-between;">
+            <span style="color:var(--muted);">Event</span>
+            <span style="font-weight:600;"><?= clean($booking['event_title']) ?></span>
+          </div>
+          <div style="display:flex;justify-content:space-between;">
+            <span style="color:var(--muted);">Date</span>
+            <span style="font-weight:600;"><?= dateHuman($booking['event_date']) ?></span>
+          </div>
+          <div style="display:flex;justify-content:space-between;">
+            <span style="color:var(--muted);">Time</span>
+            <span style="font-weight:600;"><?= timeHuman($booking['event_time']) ?></span>
+          </div>
+          <div style="display:flex;justify-content:space-between;">
+            <span style="color:var(--muted);">Location</span>
+            <span style="font-weight:600;"><?= clean($booking['event_location']) ?></span>
+          </div>
+          <div style="margin-top:8px;padding-top:12px;border-top:1px solid var(--border);">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span style="color:var(--muted);">Amount Due</span>
+              <span style="font-size:1.2rem;font-weight:700;color:#7C3AED;"><?= money((float)$booking['agreed_price']) ?></span>
+            </div>
           </div>
         </div>
       </div>
@@ -176,15 +231,49 @@ require_once __DIR__ . '/../includes/header.php';
 </div>
 
 <style>
-@media(max-width:768px){ .pay-grid{ grid-template-columns:1fr !important; } }
+@media(max-width:768px){ .payment-grid{ grid-template-columns:1fr !important; } }
 </style>
 
 <script>
-document.getElementById('amountInput').addEventListener('input', function() {
-  const amount = parseFloat(this.value);
-  document.getElementById('displayAmount').textContent = amount > 0
-    ? 'TZS ' + amount.toLocaleString('en-TZ', {minimumFractionDigits:2})
-    : 'Enter amount above';
+document.addEventListener('DOMContentLoaded', function() {
+  const uploadArea = document.querySelector('.upload-area');
+  const screenshotInput = document.getElementById('screenshotInput');
+  
+  if (uploadArea && screenshotInput) {
+    uploadArea.addEventListener('click', () => screenshotInput.click());
+    
+    uploadArea.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      uploadArea.style.background = 'var(--light)';
+    });
+    
+    uploadArea.addEventListener('dragleave', () => {
+      uploadArea.style.background = '';
+    });
+    
+    uploadArea.addEventListener('drop', (e) => {
+      e.preventDefault();
+      uploadArea.style.background = '';
+      if (e.dataTransfer.files.length) {
+        screenshotInput.files = e.dataTransfer.files;
+      }
+    });
+    
+    screenshotInput.addEventListener('change', function() {
+      if (this.files && this.files[0]) {
+        // Keep the file input, just update the display text
+        const fileName = this.files[0].name;
+        uploadArea.innerHTML = '<i class="fa fa-check" style="font-size:2rem;margin-bottom:12px;display:block;color:var(--success);"></i><p style="font-size:.9rem;">' + fileName + '</p><input type="file" id="screenshotInput" name="payment_screenshot" accept="image/*" style="display:none;" required>';
+        // Re-attach the file to the new input
+        const newInput = document.getElementById('screenshotInput');
+        const dt = new DataTransfer();
+        dt.items.add(this.files[0]);
+        newInput.files = dt.files;
+        // Re-attach event listener
+        newInput.addEventListener('change', arguments.callee);
+      }
+    });
+  }
 });
 </script>
 

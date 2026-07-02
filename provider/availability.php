@@ -24,7 +24,7 @@ foreach ($avail as $a) {
 
 // Booked dates
 $booked = db()->fetchAll(
-    "SELECT event_date FROM bookings WHERE provider_id = ? AND status IN ('pending','confirmed') AND event_date >= CURDATE()",
+    "SELECT event_date FROM bookings WHERE provider_id = ? AND booking_status IN ('pending','confirmed') AND event_date >= CURDATE()",
     [$pid]
 );
 $bookedDates = array_column($booked, 'event_date');

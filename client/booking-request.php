@@ -65,7 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Check if provider already has a booking on this date
         $existingBooking = db()->fetch(
             "SELECT COUNT(*) as count FROM bookings 
-             WHERE provider_id = ? AND event_date = ? AND status NOT IN ('cancelled', 'declined')",
+             WHERE provider_id = ? AND event_date = ? AND booking_status NOT IN ('cancelled', 'declined')",
             [$providerId, $values['event_date']]
         );
         
@@ -80,7 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $bookingId = db()->insert(
             "INSERT INTO bookings (booking_ref, client_id, provider_id, package_id, event_title, event_date, event_time,
-             event_duration, event_location, event_type, requirements, agreed_price, deposit_amount, status)
+             event_duration, event_location, event_type, requirements, agreed_price, deposit_amount, booking_status)
              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')",
             [
                 $ref, $user['id'], $providerId, $values['package_id'],

@@ -22,11 +22,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrf();
     $action = post('action');
     if ($action === 'force_complete') {
-        db()->update("UPDATE bookings SET status = 'completed', admin_note = ? WHERE id = ?", [trim(post('note')), $bookingId]);
+        db()->update("UPDATE bookings SET booking_status = 'completed', admin_note = ? WHERE id = ?", [trim(post('note')), $bookingId]);
         flash('success', 'Booking marked as completed.');
     }
     if ($action === 'force_cancel') {
-        db()->update("UPDATE bookings SET status = 'cancelled', cancelled_by = 'admin', cancellation_reason = ?, admin_note = ? WHERE id = ?",
+        db()->update("UPDATE bookings SET booking_status = 'cancelled', cancelled_by = 'admin', cancellation_reason = ?, admin_note = ? WHERE id = ?",
             [trim(post('reason')), trim(post('note')), $bookingId]);
         flash('success', 'Booking cancelled by admin.');
     }
@@ -55,14 +55,14 @@ require_once __DIR__ . '/../includes/header.php';
 <div class="page-header">
   <div>
     <h2>Booking <code><?= clean($booking['booking_ref']) ?></code></h2>
-    <p><?= dateHuman($booking['created_at']) ?> · <?= statusBadge($booking['status']) ?></p>
+    <p><?= dateHuman($booking['created_at']) ?> · <?= statusBadge($booking['booking_status']) ?></p>
   </div>
   <div class="page-actions">
     <a href="<?= APP_URL ?>/admin/bookings.php" class="btn btn-ghost"><i class="fa fa-arrow-left"></i> Back</a>
-    <?php if ($booking['status'] === 'confirmed'): ?>
+    <?php if ($booking['booking_status'] === 'confirmed'): ?>
     <button class="btn btn-success" data-modal-open="completeModal"><i class="fa fa-flag-checkered"></i> Mark Complete</button>
     <?php endif; ?>
-    <?php if (in_array($booking['status'], ['pending','confirmed'])): ?>
+    <?php if (in_array($booking['booking_status'], ['pending','confirmed'])): ?>
     <button class="btn btn-danger" data-modal-open="cancelModal"><i class="fa fa-ban"></i> Cancel</button>
     <?php endif; ?>
   </div>
@@ -192,7 +192,7 @@ require_once __DIR__ . '/../includes/header.php';
 </div>
 
 <!-- Complete Modal -->
-<?php if ($booking['status'] === 'confirmed'): ?>
+<?php if ($booking['booking_status'] === 'confirmed'): ?>
 <div class="modal-overlay" id="completeModal" hidden>
   <div class="modal">
     <div class="modal-header"><h4>Mark as Completed</h4><button class="modal-close" data-modal-close>×</button></div>
@@ -215,7 +215,7 @@ require_once __DIR__ . '/../includes/header.php';
 <?php endif; ?>
 
 <!-- Cancel Modal -->
-<?php if (in_array($booking['status'], ['pending','confirmed'])): ?>
+<?php if (in_array($booking['booking_status'], ['pending','confirmed'])): ?>
 <div class="modal-overlay" id="cancelModal" hidden>
   <div class="modal">
     <div class="modal-header"><h4>Cancel Booking</h4><button class="modal-close" data-modal-close>×</button></div>

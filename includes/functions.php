@@ -20,7 +20,12 @@ function startSession(): void {
 function currentUser(): ?array {
     startSession();
     if (empty($_SESSION['user_id'])) return null;
-    return db()->fetch('SELECT * FROM users WHERE id = ? AND is_active = 1', [$_SESSION['user_id']]);
+    $user = db()->fetch('SELECT * FROM users WHERE id = ? AND is_active = 1', [$_SESSION['user_id']]);
+    // Update session with latest avatar from database
+    if ($user && isset($user['avatar'])) {
+        $_SESSION['user_avatar'] = $user['avatar'];
+    }
+    return $user;
 }
 
 function isLoggedIn(): bool {
@@ -57,6 +62,7 @@ function loginUser(array $user): void {
     $_SESSION['user_id']   = $user['id'];
     $_SESSION['user_role'] = $user['role'];
     $_SESSION['user_name'] = $user['name'];
+    $_SESSION['user_avatar'] = $user['avatar'] ?? null;
     db()->update('UPDATE users SET last_login = NOW() WHERE id = ?', [$user['id']]);
 }
 
@@ -167,9 +173,18 @@ function generateBookingRef(): string {
 
 // ─── Avatar URL ──────────────────────────────────────────────
 function avatarUrl(?string $avatar, string $name = ''): string {
-    if ($avatar && file_exists(UPLOAD_PATH . 'avatars/' . $avatar)) {
-        return UPLOAD_URL . 'avatars/' . $avatar;
+    if ($avatar) {
+        $avatarPath = ltrim($avatar, '/');
+        if (str_starts_with($avatarPath, 'uploads/')) {
+            $avatarPath = substr($avatarPath, strlen('uploads/'));
+        }
+
+        $fullPath = UPLOAD_PATH . $avatarPath;
+        if (file_exists($fullPath)) {
+            return UPLOAD_URL . $avatarPath . '?v=' . time();
+        }
     }
+
     $initials = urlencode(substr($name, 0, 2));
     return "https://ui-avatars.com/api/?name={$initials}&background=7C3AED&color=fff&size=128";
 }
@@ -219,15 +234,23 @@ function getProviderProfile(?int $userId = null): ?array {
 function uploadFile(array $file, string $subdir, array $allowedTypes = []): string|false {
     if ($file['error'] !== UPLOAD_ERR_OK) return false;
     if ($file['size'] > MAX_FILE_SIZE) return false;
-    $mime = mime_content_type($file['tmp_name']);
+
+    // Use finfo for reliable MIME type detection
+    $finfo = finfo_open(FILEINFO_MIME_TYPE);
+    $mime = finfo_file($finfo, $file['tmp_name']);
+    finfo_close($finfo);
+
     $types = empty($allowedTypes) ? ALLOWED_IMAGE_TYPES : $allowedTypes;
     if (!in_array($mime, $types)) return false;
+
     $ext  = pathinfo($file['name'], PATHINFO_EXTENSION);
     $name = uniqid() . '_' . time() . '.' . strtolower($ext);
     $dir  = UPLOAD_PATH . $subdir . '/';
     if (!is_dir($dir)) mkdir($dir, 0755, true);
+
     if (move_uploaded_file($file['tmp_name'], $dir . $name)) {
-        return $name;
+        chmod($dir . $name, 0644);
+        return $subdir . '/' . $name;
     }
     return false;
 }
@@ -323,46 +346,6 @@ function sendEmail(string $to, string $subject, string $message, bool $isHtml = 
     
     $additionalParams = '-f' . escapeshellarg(SMTP_FROM_EMAIL);
     return mail($to, $subject, $message, $headerString, $additionalParams);
-}
-
-function sendWelcomeEmail(string $to, string $name, string $role): bool {
-    $subject = 'Welcome to ' . APP_NAME . '!';
-    $roleLabel = ucfirst($role);
-    
-    $message = "
-    <html>
-    <head>
-        <style>
-            body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
-            .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-            .header { background: #7C3AED; color: white; padding: 20px; text-align: center; }
-            .content { padding: 20px; background: #f9f9f9; }
-            .button { display: inline-block; padding: 12px 24px; background: #7C3AED; color: white; text-decoration: none; border-radius: 5px; margin-top: 20px; }
-            .footer { text-align: center; padding: 20px; color: #666; font-size: 12px; }
-        </style>
-    </head>
-    <body>
-        <div class='container'>
-            <div class='header'>
-                <h1>🎭 Welcome to " . APP_NAME . "!</h1>
-            </div>
-            <div class='content'>
-                <p>Hi " . htmlspecialchars($name) . ",</p>
-                <p>Welcome to " . APP_NAME . "! We're excited to have you as a " . $roleLabel . " on our platform.</p>
-                <p>Your account has been successfully created. You can now log in and start using our platform.</p>
-                <p><a href='" . APP_URL . "/auth/login.php' class='button'>Login to Your Account</a></p>
-                <p>If you have any questions, feel free to contact our support team.</p>
-                <p>Best regards,<br>The " . APP_NAME . " Team</p>
-            </div>
-            <div class='footer'>
-                <p>&copy; " . date('Y') . " " . APP_NAME . ". All rights reserved.</p>
-            </div>
-        </div>
-    </body>
-    </html>
-    ";
-    
-    return sendEmail($to, $subject, $message, true);
 }
 
 function sendPasswordResetEmail(string $to, string $name, string $resetLink): bool {

@@ -8,7 +8,7 @@ $activeBookingId = (int)get('booking_id');
 
 // All conversations (distinct booking_ids where this user is involved)
 $conversations = db()->fetchAll(
-    "SELECT b.id AS booking_id, b.booking_ref, b.event_title, b.status,
+    "SELECT b.id AS booking_id, b.booking_ref, b.event_title, b.booking_status,
             u.name AS other_name, u.avatar AS other_avatar, pp.category,
             (SELECT message FROM messages WHERE booking_id = b.id ORDER BY created_at DESC LIMIT 1) AS last_msg,
             (SELECT created_at FROM messages WHERE booking_id = b.id ORDER BY created_at DESC LIMIT 1) AS last_time,
@@ -108,7 +108,7 @@ require_once __DIR__ . '/../includes/header.php';
       <img src="<?= avatarUrl($activeConv['other_avatar'], $activeConv['other_name']) ?>" style="width:38px;height:38px;border-radius:50%;object-fit:cover;">
       <div>
         <div style="font-weight:700;"><?= clean($activeConv['other_name']) ?></div>
-        <div style="font-size:.78rem;color:var(--muted);"><?= categoryLabel($activeConv['category']) ?> · Booking <?= clean($activeConv['booking_ref']) ?> · <?= statusBadge($activeConv['status']) ?></div>
+        <div style="font-size:.78rem;color:var(--muted);"><?= categoryLabel($activeConv['category']) ?> · Booking <?= clean($activeConv['booking_ref']) ?> · <?= statusBadge($activeConv['booking_status']) ?></div>
       </div>
       <a href="<?= APP_URL ?>/client/booking-detail.php?id=<?= $activeBookingId ?>" class="btn btn-ghost btn-sm" style="margin-left:auto;">View Booking</a>
     </div>

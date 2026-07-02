@@ -2,8 +2,8 @@
 $pageTitle = 'Home';
 require_once __DIR__ . '/includes/functions.php';
 
-// Redirect logged-in users to their dashboard
-if (isLoggedIn()) {
+// Redirect logged-in users to their dashboard (unless viewing home page explicitly)
+if (isLoggedIn() && !isset($_GET['home'])) {
     $role = userRole();
     redirect(APP_URL . "/{$role}/dashboard.php");
 }
